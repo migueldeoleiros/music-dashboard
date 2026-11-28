@@ -89,5 +89,10 @@ export async function commitMerge(p: CommitParams, signal?: AbortSignal): Promis
     if (response.status === 401 && error.code === 'auth_required') throw new AuthRequiredError(error.message, 401)
     throw error
   }
-  return await response.json() as MergeResult
+  try {
+    return await response.json() as MergeResult
+  } catch {
+    // Success headers but an unreadable body: the outcome is unknown, so only a same-key check is safe.
+    throw new MergeRequestError(null, null)
+  }
 }

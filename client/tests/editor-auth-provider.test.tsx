@@ -132,3 +132,22 @@ it('returns focus to the element focused when the prompt opened', async () => {
   await promise
   await waitFor(() => expect(document.activeElement).toBe(opener))
 })
+
+it('an action rejected after its requester unmounted opens no orphan prompt', async () => {
+  render(<Host />)
+  let reject!: (error: Error) => void
+  const run = api().withEditorAuth(() => new Promise((_, fail) => { reject = fail })).catch(record('run'))
+  fireEvent.click(screen.getByRole('button', { name: 'hide' }))
+  reject(new AuthRequiredError())
+  await run
+  expect(results).toEqual(['run:UnlockCancelled'])
+  expect(screen.queryByRole('dialog')).toBeNull()
+})
+
+it('backdrop click cancels the prompt', async () => {
+  render(<Host />)
+  let promise!: Promise<string>
+  act(() => { promise = api().requestUnlock() })
+  fireEvent.click(screen.getByRole('dialog'))
+  await expect(promise).resolves.toBe('cancelled')
+})

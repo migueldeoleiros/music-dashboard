@@ -52,7 +52,8 @@ export function ActionMenu({ label, items, className = '' }: ActionMenuProps) {
       case 'Home': return move(0)
       case 'End': return move(list.length - 1)
       case 'Escape': event.preventDefault(); event.stopPropagation(); return close(true)
-      case 'Tab': return close(false)
+      // Let focus move natively first, then dismiss.
+      case 'Tab': window.setTimeout(() => setOpen(false), 0); return
       case ' ': if (document.activeElement instanceof HTMLAnchorElement) { event.preventDefault(); document.activeElement.click() }
     }
   }

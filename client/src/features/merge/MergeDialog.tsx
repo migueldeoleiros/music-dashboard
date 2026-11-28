@@ -78,7 +78,8 @@ export function MergeDialog({ source, onClose, onMerged }: Props) {
 
   const close = () => {
     if (busy === 'submitting') return
-    if (frozen) bumpDataEpoch() // the merge may have landed: make the page refetch
+    const previewMoved = preview?.status === 'error' && preview.error instanceof MergeRequestError && preview.error.code === 'source_not_canonical'
+    if (frozen || previewMoved) bumpDataEpoch() // the merge may have landed: make the page refetch
     onClose()
   }
   const choose = (candidate: MergeCandidate) => {
@@ -89,7 +90,7 @@ export function MergeDialog({ source, onClose, onMerged }: Props) {
 
   const fail = (error: unknown, target: Entity | null) => {
     const code = error instanceof MergeRequestError ? error.code : null
-    if (code === 'stale_preview' || code === 'idempotency_conflict') { setFrozen(null); return rePreview(messages[code]) }
+    if (code === 'stale_preview' || code === 'idempotency_conflict') { setFrozen(null); setNameFrom('target'); setImageFrom('target'); return rePreview(messages[code]) }
     if (code === 'source_not_canonical') { bumpDataEpoch(); setFrozen(null); setStep({ name: 'blocked' }); return setNotice(messages[code]) }
     if (code === 'cycle' || code === 'target_not_canonical') { setFrozen(null); setStep({ name: 'search' }); return setNotice(messages[code]) }
     setFrozen(null)
@@ -114,7 +115,8 @@ export function MergeDialog({ source, onClose, onMerged }: Props) {
     setBusy('submitting'); setNotice(null)
     try {
       const result = await commitMerge(params)
-      if (alive.current) onMerged(result)
+      // The write succeeded even if the dialog is gone (e.g. navigated away): the owner still refreshes data.
+      onMerged(result)
     } catch (error) {
       if (!alive.current) return
       if (isAuthRequired(error)) return await reauth(recheck)
@@ -197,7 +199,7 @@ function ConfirmStep({ id, step, preview, busy, nameFrom, imageFrom, setNameFrom
   if (!data) {
     return <>
       <p role="status">{preview?.status === 'error' ? '' : 'Loading merge preview…'}</p>
-      {preview?.status === 'error' && <p role="alert" className="error">{previewMessage(preview.error)} <button type="button" onClick={retry}>Retry preview</button></p>}
+      {preview?.status === 'error' && <p role="alert" className="error">{previewMessage(preview.error)} {retryable(preview.error) && <button type="button" onClick={retry}>Retry preview</button>}</p>}
       {actions}
     </>
   }
@@ -228,6 +230,12 @@ function ConfirmStep({ id, step, preview, busy, nameFrom, imageFrom, setNameFrom
     </fieldset>
     {actions}
   </>
+}
+
+// Conflicts will not resolve by repeating the same preview; only transient failures offer Retry.
+function retryable(error: unknown): boolean {
+  const code = error instanceof MergeRequestError ? error.code : null
+  return !code || code === 'unavailable' || code === 'busy' || code === 'stale_preview'
 }
 
 function previewMessage(error: unknown): string {

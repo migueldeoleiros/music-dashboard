@@ -1,4 +1,4 @@
-import { cleanup, fireEvent, render, screen } from '@testing-library/react'
+import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { afterEach, expect, it, vi } from 'vitest'
 import { ActionMenu } from '../src/components/ui/ActionMenu'
 import { ytMusicSearchUrl } from '../src/components/ui/ytMusic'
@@ -55,11 +55,11 @@ it('ArrowUp opens on the last item; Escape closes and returns focus to the trigg
   expect(document.activeElement).toBe(trigger)
 })
 
-it('Tab and outside press close the menu; selecting an item closes it, focuses the trigger first, then runs', () => {
+it('Tab and outside press close the menu; selecting an item closes it, focuses the trigger first, then runs', async () => {
   const trigger = show()
   fireEvent.click(trigger)
   fireEvent.keyDown(screen.getAllByRole('menuitem')[0], { key: 'Tab' })
-  expect(screen.queryByRole('menu')).toBeNull()
+  await waitFor(() => expect(screen.queryByRole('menu')).toBeNull())
   fireEvent.click(trigger)
   fireEvent.pointerDown(screen.getByRole('button', { name: 'before' }))
   expect(screen.queryByRole('menu')).toBeNull()

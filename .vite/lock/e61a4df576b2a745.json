@@ -1,0 +1,21 @@
+{
+  "command": "dev",
+  "root": "/home/miguel/projects/music-dashboard__worktrees/artist-merge-ui",
+  "configFile": null,
+  "mode": "development",
+  "pid": 2332291,
+  "startTime": "linux:1795867601:2802828",
+  "urls": {
+    "local": [
+      "http://localhost:5199/"
+    ],
+    "network": [
+      "http://192.168.1.139:5199/",
+      "http://100.111.104.55:5199/",
+      "http://172.18.0.1:5199/",
+      "http://172.17.0.1:5199/",
+      "http://172.28.0.1:5199/",
+      "http://10.213.77.1:5199/"
+    ]
+  }
+}

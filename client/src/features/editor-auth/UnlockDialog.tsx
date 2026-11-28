@@ -13,7 +13,7 @@ export function UnlockDialog({ open, pending, error, submit, cancel }: Props) {
     if (!open && element.open) element.close()
   }, [open])
   return <dialog ref={dialog} className="custom-dialog" aria-labelledby={`${id}-title`} aria-describedby={`${id}-help`}
-    onCancel={cancel} onClose={() => { if (open) cancel() }}>
+    onCancel={cancel} onClick={event => { if (event.target === event.currentTarget) cancel() }} onClose={() => { if (open) cancel() }}>
     {/* Mounted only while open so the typed passphrase is discarded on close. */}
     {open && <UnlockForm id={id} pending={pending} error={error} submit={submit} cancel={cancel} />}
   </dialog>

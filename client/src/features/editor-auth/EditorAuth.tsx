@@ -42,7 +42,8 @@ export function EditorAuthProvider({ children }: { children: ReactNode }) {
     opener.current = null
     current?.settle(result)
     // Restore focus to whatever was focused when the prompt opened (even over another modal dialog).
-    if (target) queueMicrotask(() => { if (target.isConnected) target.focus() })
+    // After React re-enables controls the requester disabled while waiting.
+    if (target) window.setTimeout(() => { if (target.isConnected) target.focus() }, 0)
   }, [])
   const api = useMemo<Internal>(() => ({
     request(owner) {
@@ -96,6 +97,7 @@ export function useEditorAuth(): EditorAuth {
         } catch (error) {
           if (!isAuthRequired(error)) throw error
         }
+        if (!alive.current) throw new UnlockCancelled()
         const result = await requestUnlock()
         if (result === 'cancelled' || !alive.current) throw new UnlockCancelled()
         return await action()

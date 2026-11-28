@@ -24,6 +24,8 @@ export function usePagedFeed<T>(url: string) {
     const before = current.current
     const last = before.pages.at(-1)
     const cursor = reset ? null : last?.next_cursor ?? null
+    let restart = false
+    let recovered409 = false
     const update = (next: State<T>) => {
       if (controller.signal.aborted) return
       current.current = next
@@ -32,25 +34,28 @@ export function usePagedFeed<T>(url: string) {
     update({ ...before, url, pages: reset ? [] : before.pages, loading: true, error: null })
     try {
       let page: FeedPage<T>
-      let restart = false
       try {
         page = await fetchHistoryJson<FeedPage<T>>(pageUrl(url, cursor), controller.signal)
         restart = !!cursor && page.generation !== before.pages[0]?.generation
       } catch (error) {
         if (!(cursor && error instanceof HistoryApiError && error.status === 409)) throw error
         restart = true
+        recovered409 = true
+        // Tell siblings and the artist summary right away: the canonical key may have moved.
+        ownBump.current = bumpDataEpoch()
         page = await fetchHistoryJson<FeedPage<T>>(url, controller.signal)
       }
       if (restart) {
         // A changed generation returned with a 200 also requires a fresh first page.
-        if (page.generation !== before.pages[0]?.generation && cursor) {
+        if (page.generation !== before.pages[0]?.generation && cursor && !recovered409) {
           page = await fetchHistoryJson<FeedPage<T>>(url, controller.signal)
         }
+        if (!recovered409) ownBump.current = bumpDataEpoch()
         update({ url, pages: [page], loading: false, error: null, restarted: true })
-        if (!controller.signal.aborted) ownBump.current = bumpDataEpoch()
       } else update({ url, pages: reset ? [page] : [...before.pages, page], loading: false, error: null, restarted: reset ? false : before.restarted })
     } catch (error) {
-      update({ ...current.current, loading: false, error: error instanceof Error ? error : new Error('Could not load this view.') })
+      // A failed restart must not keep the stale cursor for Retry.
+      update({ ...current.current, pages: restart ? [] : current.current.pages, loading: false, error: error instanceof Error ? error : new Error('Could not load this view.') })
     } finally {
       if (request.current === controller) request.current = null
     }

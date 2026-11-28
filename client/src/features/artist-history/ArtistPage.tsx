@@ -86,7 +86,7 @@ export function ArtistPage({ artistKey }: { artistKey: string }) {
   const client = useQueryClient()
   const epoch = useDataEpoch()
   const query = useQuery({ queryKey: ['artist-summary', artistKey, metric], queryFn: ({ signal }) => fetchHistoryJson<ArtistSummary>(`${artistApi(artistKey)}?${new URLSearchParams(metricParams(metric))}`, signal), retry: false })
-  const [merging, setMerging] = useState(false)
+  const [merging, setMerging] = useState<string | null>(null)
   const [merged, setMerged] = useState<string | null>(null)
   const artist = query.data
   const canonicalKey = artist?.key ?? artistKey
@@ -106,11 +106,17 @@ export function ArtistPage({ artistKey }: { artistKey: string }) {
     replaceRoute(artistHref(artist.key))
   }, [artist, artistKey, client, metric])
   const onMerged = (result: MergeResult) => {
-    setMerging(false)
-    setMerged(`Merged “${artist?.label ?? result.source_key}” into the canonical artist.`)
     bumpDataEpoch()
     void client.invalidateQueries({ predicate: item => item.queryKey[0] !== 'refresh' })
-    if (artistKey !== result.canonical_key) replaceRoute(artistHref(result.canonical_key))
+    // The dialog may outlive a Back/Forward: only touch this page and URL if we are still on the merged source.
+    const onSource = window.location.pathname === artistHref(result.source_key)
+    setMerging(null)
+    if (result.status === 'undone') {
+      setMerged('That merge was already undone on the server. Nothing changed.')
+      return
+    }
+    setMerged(onSource || window.location.pathname === artistHref(result.canonical_key) ? `Merged “${artist?.label ?? result.source_key}” into the canonical artist.` : null)
+    if (onSource) replaceRoute(artistHref(result.canonical_key))
   }
   return <main className="app artist-page">
     <FloatingNav items={['home', 'history']} />
@@ -120,17 +126,17 @@ export function ArtistPage({ artistKey }: { artistKey: string }) {
     {artist && <>
       <header className="artist-profile"><EntityImage src={artist.image_url} label={artist.label} size="hero" decorative /><div><h1>{artist.label}</h1><p className="artist-total">{formatMetric(artist.total_listens, metric)}{metric === 'listens' && <> <span>listens</span></>}</p>{artist.genres.length > 0 && <p className="entity-secondary">{artist.genres.join(' · ')}</p>}</div>
         <ActionMenu className="artist-actions" label="Artist actions" items={[
-          { kind: 'button', label: 'Merge…', onSelect: () => { setMerged(null); setMerging(true) } },
+          { kind: 'button', label: 'Merge…', onSelect: () => { setMerged(null); setMerging(artist.key) } },
           { kind: 'link', label: 'Search on YouTube Music', href: ytMusicSearchUrl(artist.label) },
         ]} />
       </header>
-      <Heatmap key={canonicalKey} artistKey={canonicalKey} />
+      <Heatmap key={`heatmap-${canonicalKey}`} artistKey={canonicalKey} />
       <div className="grid-2">
         <Rankings key={`tracks-${canonicalKey}`} artistKey={canonicalKey} dimension="tracks" />
         <Rankings key={`albums-${canonicalKey}`} artistKey={canonicalKey} dimension="albums" />
       </div>
-      <Recent key={canonicalKey} artistKey={canonicalKey} />
-      {merging && <MergeDialog source={{ key: artist.key, label: artist.label }} onClose={() => setMerging(false)} onMerged={onMerged} />}
+      <Recent key={`recent-${canonicalKey}`} artistKey={canonicalKey} />
+      {merging === artist.key && <MergeDialog key={`merge-${artist.key}`} source={{ key: artist.key, label: artist.label }} onClose={() => setMerging(null)} onMerged={onMerged} />}
     </>}
   </main>
 }

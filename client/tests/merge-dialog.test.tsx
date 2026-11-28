@@ -273,3 +273,23 @@ it('Check result with a stale token moves to a fresh preview and new confirm', a
   await screen.findByRole('button', { name: 'Merge' })
   expect(posts()).toHaveLength(2)
 })
+
+it('a 201 with an unreadable body is ambiguous and offers Check result with the same body', async () => {
+  commits = [() => new Response('{"operation_id":', { status: 201 }), () => respond('commit_replay')]
+  await toConfirm()
+  click()
+  await screen.findByText('Could not confirm the result.')
+  fireEvent.click(screen.getByRole('button', { name: 'Check result' }))
+  await waitFor(() => expect(onMerged).toHaveBeenCalledOnce())
+  expect(posts()[1].body).toEqual(posts()[0].body)
+})
+
+it('stale_preview resets display choices to the defaults', async () => {
+  commits = [() => respond('error_stale_preview')]
+  await toConfirm()
+  fireEvent.click(within(screen.getByRole('group', { name: 'Show name from' })).getByRole('radio', { name: /Source/ }))
+  click()
+  await waitFor(() => expect(gets('/preview')).toHaveLength(2))
+  await screen.findByRole('button', { name: 'Merge' })
+  expect((within(screen.getByRole('group', { name: 'Show name from' })).getByRole('radio', { name: /Target/ }) as HTMLInputElement).checked).toBe(true)
+})
