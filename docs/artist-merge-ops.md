@@ -25,9 +25,10 @@ python -m music_dashboard.presentation.artist_merge_tool <command>
 
 `entity_identity_index` / `entity_identity_words` back candidate search. Sync and rebuild maintain
 them (delta under a shared advisory lock; backfill and rebuild exact under an exclusive lock).
-Until backfill finishes, `entity_search_state.index_ready` is false and commits/search report
-`index_building` (HTTP 503). Without `pg_trgm` (`trgm_ready` false) search falls back to
-prefix/word matching only. Backfill is interruptible: its cursor lives in `entity_search_state`;
+While `index_ready` is false, candidate search returns 503 `search_unavailable` (the artist page is
+unaffected); preview and commit do not need the index and check existence with keyed probes on
+`listen_artists`/`listens`. Without `pg_trgm` (`trgm_ready` false) search runs in `prefix` mode
+(exact/prefix/word-prefix only; no substring/fuzzy). Backfill is interruptible: its cursor lives in `entity_search_state`;
 re-run the command to resume, `--restart` to start over.
 
 ## Upgrade runbook
@@ -38,8 +39,15 @@ reports done. 6. `verify`.
 
 ## Rollback
 
-Downgrade 0010 archives `entity_merge_ops` into `entity_merge_ops_archive`; dashboards return to
-raw-identity behaviour. To disable merges without downgrading, undo all active ops.
+**Supported path: image-only rollback.** Redeploy the previous image and leave migration 0010 in
+place. Old code ignores the new tables and column, so no data is lost and merge records are kept.
+To stop merges taking effect without rolling back, undo all active operations (`undo <op>`).
+
+**Exceptional: `alembic downgrade 0009`.** Destructive: it drops the merge, map and index tables and
+`data_generation.identity_generation`. It first copies `entity_merge_ops` to
+`entity_merge_ops_archive` (not readable by `music_api`). If that archive already exists the
+downgrade FAILS CLOSED and changes nothing; move or drop the old archive deliberately and retry.
+Back up the volume first.
 
 ## Privileges
 

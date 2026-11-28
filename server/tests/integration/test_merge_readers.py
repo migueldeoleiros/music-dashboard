@@ -496,3 +496,115 @@ def test_artwork_chain_own_beats_synthetic_and_blank_title_key(env):
         assert resolve_ranked_artwork(c, "track", [grouped], params)[grouped]
         art = resolve_ranked_artwork(c, "artist", [ROOT], params)
         assert ROOT in art
+
+
+def _grouped_cover(env, kind, title, key_title):
+    from music_dashboard.infrastructure.persistence.artwork_resolver import (
+        resolve_artwork,
+    )
+
+    params = {"casefold": q.CASEFOLD, "whitespace": q.WHITESPACE}
+    key = encode_name_key(Grouped(ROOT, key_title))
+    with env.engine.connect() as c:
+        return resolve_artwork(c, kind, [key], params).get(key)
+
+
+def test_grouped_artwork_ignores_listen_whose_primary_identity_is_unrelated(env):
+    """12.5.1/12.5.4: raw string 'Daft Punk' but an UNMAPPED primary MBID is not in the bucket,
+    so its legacy cover must not be used for the grouped key."""
+    stranger = str(uuid.uuid4())
+    with env.db.begin() as c:
+        listen(c, "2026-01-06T10:00:00Z", "T", "Orphan", [("Stranger", stranger)], raw="Daft Punk")
+        _artwork_name(c, "album", 'name:["daft punk", "orphan"]')
+    env.merge()
+    assert _grouped_cover(env, "album", "Orphan", "orphan") is None
+
+
+def test_grouped_artwork_uses_only_raw_keys_of_contributing_listens(env):
+    with env.db.begin() as c:
+        # Contributing: id-less listen, primary credit is a group member, raw string differs.
+        listen(c, "2026-01-06T11:00:00Z", "T", "Solo", [("Daft Punk", ROOT)], raw="Daft Punk & Co")
+        # Primary-credit spelling only (not a raw key) must not be a candidate.
+        _artwork_name(c, "album", 'name:["daft punk", "solo"]')
+    env.merge()
+    assert _grouped_cover(env, "album", "Solo", "solo") is None
+    with env.db.begin() as c:
+        _artwork_name(c, "album", 'name:["daft punk & co", "solo"]')
+    assert _grouped_cover(env, "album", "Solo", "solo")
+
+
+def test_grouped_artwork_excludes_album_listen_attached_to_an_id(env):
+    """An album listen that carries a release id projects to that id, not the id-less bucket."""
+    with env.db.begin() as c:
+        listen(
+            c, "2026-01-06T12:00:00Z", "T", "Attached", [("Daft Punk", ROOT)], rg=str(uuid.uuid4())
+        )
+        _artwork_name(c, "album", 'name:["daft punk", "attached"]')
+    env.merge()
+    assert _grouped_cover(env, "album", "Attached", "attached") is None
+
+
+BASELINE = "6a0b206"  # last commit before the merge work
+ADDITIVE = {"resolved_from", "artist_key"}  # 4.5 additive response fields
+
+
+def _strip(value):
+    if isinstance(value, dict):
+        return {k: _strip(v) for k, v in value.items() if k not in ADDITIVE}
+    if isinstance(value, list):
+        return [_strip(v) for v in value]
+    return value
+
+
+def test_empty_map_output_equals_baseline_code_on_same_database(env, api_url, tmp_path):
+    """True parity: the pre-merge reader code (6a0b206) and this tree return the same data."""
+    import os
+    import subprocess
+    import sys
+
+    root = Path(__file__).resolve().parents[3]
+    archive = subprocess.run(
+        ["git", "archive", BASELINE, "server/src"], cwd=root, capture_output=True
+    )
+    if archive.returncode:
+        pytest.skip(f"baseline commit {BASELINE} not available")
+    subprocess.run(["tar", "-x", "-C", str(tmp_path)], input=archive.stdout, check=True)
+    with env.db.begin() as c:  # credit-less listen: the only intended change (11.4)
+        c.execute(
+            text(
+                """INSERT INTO listens(user_name,listened_at,recording_msid,track_name,artist_name,
+                   release_name) VALUES ('t',CAST('2026-01-05T09:00:00Z' AS timestamptz),
+                   CAST(:m AS uuid),'Solo','Daft Punk','Solo LP')"""
+            ),
+            {"m": str(uuid.uuid4())},
+        )
+    script = Path(__file__).with_name("parity_snapshot.py")
+    results = []
+    for src in (tmp_path / "server" / "src", root / "server" / "src"):
+        run = subprocess.run(
+            [
+                sys.executable,
+                str(script),
+                str(env.engine.url.render_as_string(hide_password=False)),
+                R3,
+            ],
+            capture_output=True,
+            text=True,
+            env={
+                **os.environ,
+                "PYTHONPATH": os.pathsep.join([str(src), str(root / "server"), "/tmp/pydeps"]),
+            },
+        )
+        assert run.returncode == 0, run.stderr[-800:]
+        results.append(json.loads(run.stdout.splitlines()[-1]))
+    base, new = results
+    new = _strip(new)
+    # Credit-less change: baseline `artists: null` key for that listen becomes the name: key.
+    base_feed, new_feed = (
+        json.dumps(base.pop("feed"), sort_keys=True),
+        json.dumps(new.pop("feed"), sort_keys=True),
+    )
+    assert base == new
+    assert len(base) > 20 and "Solo" in base_feed
+    assert base_feed != new_feed  # exactly the credit-less row's artist key changed
+    assert '"name:daft punk"' in new_feed

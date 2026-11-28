@@ -56,3 +56,33 @@ def test_delta_writers_are_serialized_so_key_swaps_cannot_deadlock(migrated_db):
     finally:
         first.close()
         second.close()
+
+
+def test_downgrade_preserves_ops_in_archive_and_fails_closed_on_existing_archive(
+    fresh_db, admin_url
+):
+    cfg = alembic_cfg(admin_url)
+    command.upgrade(cfg, "head")
+    with fresh_db.begin() as c:
+        c.execute(
+            text(
+                "INSERT INTO entity_merge_ops(entity_type, source_key, target_key,"
+                " idempotency_key, request_digest, status, created_via, display_name_key,"
+                " display_image_key, version_at_create) VALUES ('artist','name:a','name:b',"
+                "gen_random_uuid(),'d','active','host','name:b','name:b',1)"
+            )
+        )
+    # An archive from an earlier downgrade must never be overwritten: fail closed, change nothing.
+    with fresh_db.begin() as c:
+        c.execute(text("CREATE TABLE entity_merge_ops_archive AS SELECT 1 AS keep_me"))
+    with pytest.raises(Exception, match="already exists"):
+        command.downgrade(cfg, "0009")
+    with fresh_db.connect() as c:
+        assert c.execute(text("SELECT keep_me FROM entity_merge_ops_archive")).scalar_one() == 1
+        assert c.execute(text("SELECT count(*) FROM entity_merge_ops")).scalar_one() == 1
+        assert c.execute(text("SELECT version_num FROM alembic_version")).scalar_one() == "0010"
+    with fresh_db.begin() as c:
+        c.execute(text("DROP TABLE entity_merge_ops_archive"))
+    command.downgrade(cfg, "0009")
+    with fresh_db.connect() as c:
+        assert c.execute(text("SELECT count(*) FROM entity_merge_ops_archive")).scalar_one() == 1

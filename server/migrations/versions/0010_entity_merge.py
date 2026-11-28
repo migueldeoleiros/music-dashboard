@@ -13,8 +13,9 @@ song/album are CHECK extensions).
   `entity_merge_undo` / `entity_effective_repair` / `entity_effective_rebuild` are owner-only.
 * pg_trgm is attempted (guarded); the trigram index is built by the host tool, never here.
 
-Downgrade keeps the merge records in `entity_merge_ops_archive`; the supported deploy rollback is
-an image rollback WITHOUT downgrade (old code ignores the new tables/column).
+Supported rollback: image rollback WITHOUT downgrade (old code ignores the new tables/column).
+Exceptional downgrade copies the merge records to `entity_merge_ops_archive` and fails closed if
+that archive already exists (it never overwrites it).
 
 Revision ID: 0010
 Revises: 0009
@@ -389,7 +390,9 @@ $fn$"""
 
 
 def upgrade() -> None:
-    run("ALTER TABLE public.data_generation ADD COLUMN identity_generation bigint NOT NULL DEFAULT 0")
+    run(
+        "ALTER TABLE public.data_generation ADD COLUMN identity_generation bigint NOT NULL DEFAULT 0"
+    )
     run("""
     CREATE TABLE public.entity_merge_ops (
       op_id bigint GENERATED ALWAYS AS IDENTITY,
@@ -421,8 +424,12 @@ def upgrade() -> None:
       CONSTRAINT ck_entity_merge_ops_name_from CHECK (display_name_from IN ('source','target')),
       CONSTRAINT ck_entity_merge_ops_image_from CHECK (display_image_from IN ('source','target'))
     )""")
-    run("CREATE UNIQUE INDEX ux_merge_active_source ON public.entity_merge_ops (entity_type, source_key) WHERE status = 'active'")
-    run("CREATE INDEX ix_entity_merge_ops_target ON public.entity_merge_ops (entity_type, target_key) WHERE status = 'active'")
+    run(
+        "CREATE UNIQUE INDEX ux_merge_active_source ON public.entity_merge_ops (entity_type, source_key) WHERE status = 'active'"
+    )
+    run(
+        "CREATE INDEX ix_entity_merge_ops_target ON public.entity_merge_ops (entity_type, target_key) WHERE status = 'active'"
+    )
     run("""
     CREATE TABLE public.entity_effective_map (
       entity_type text NOT NULL,
@@ -435,7 +442,9 @@ def upgrade() -> None:
       display_image_key text NOT NULL,
       CONSTRAINT pk_entity_effective_map PRIMARY KEY (entity_type, member_key)
     )""")
-    run("CREATE INDEX ix_entity_effective_map_entity_type_canonical_key ON public.entity_effective_map (entity_type, canonical_key)")
+    run(
+        "CREATE INDEX ix_entity_effective_map_entity_type_canonical_key ON public.entity_effective_map (entity_type, canonical_key)"
+    )
     run("""
     CREATE TABLE public.entity_identity_index (
       entity_type text NOT NULL,
@@ -452,7 +461,9 @@ def upgrade() -> None:
       CONSTRAINT ck_entity_identity_index_kind CHECK (kind IN ('mbid','name')),
       CONSTRAINT ck_entity_identity_index_labels CHECK (cardinality(labels) <= 5)
     )""")
-    run("CREATE INDEX ix_entity_identity_index_fold ON public.entity_identity_index (entity_type, fold text_pattern_ops)")
+    run(
+        "CREATE INDEX ix_entity_identity_index_fold ON public.entity_identity_index (entity_type, fold text_pattern_ops)"
+    )
     run("""
     CREATE TABLE public.entity_identity_words (
       entity_type text NOT NULL,
@@ -460,7 +471,9 @@ def upgrade() -> None:
       key text NOT NULL,
       CONSTRAINT pk_entity_identity_words PRIMARY KEY (entity_type, key, word)
     )""")
-    run("CREATE INDEX ix_entity_identity_words_word ON public.entity_identity_words (entity_type, word text_pattern_ops, key)")
+    run(
+        "CREATE INDEX ix_entity_identity_words_word ON public.entity_identity_words (entity_type, word text_pattern_ops, key)"
+    )
     run("""
     CREATE TABLE public.entity_search_state (
       entity_type text NOT NULL,
@@ -471,8 +484,10 @@ def upgrade() -> None:
       CONSTRAINT pk_entity_search_state PRIMARY KEY (entity_type)
     )""")
     # Empty database: the dual-write (sync/rebuild) keeps the index exact from the start.
-    run("INSERT INTO public.entity_search_state (entity_type, index_ready) "
-        "SELECT 'artist', NOT EXISTS (SELECT 1 FROM public.listens)")
+    run(
+        "INSERT INTO public.entity_search_state (entity_type, index_ready) "
+        "SELECT 'artist', NOT EXISTS (SELECT 1 FROM public.listens)"
+    )
     run("""
     DO $$ BEGIN
       CREATE EXTENSION IF NOT EXISTS pg_trgm;
@@ -492,7 +507,9 @@ def upgrade() -> None:
         "entity_merge_commit(text, text, uuid, bigint, boolean, text, text)",
     ):
         run(f"REVOKE ALL ON FUNCTION public.{sig} FROM PUBLIC, music_api")
-    run("GRANT EXECUTE ON FUNCTION public.entity_merge_commit(text, text, uuid, bigint, boolean, text, text) TO music_api")
+    run(
+        "GRANT EXECUTE ON FUNCTION public.entity_merge_commit(text, text, uuid, bigint, boolean, text, text) TO music_api"
+    )
     # the owner/worker/host tool role (a non-owner in tests) runs everything; the API role only commit
     for sig in (
         "md_fold(text)",
@@ -505,18 +522,33 @@ def upgrade() -> None:
     ):
         run(f"GRANT EXECUTE ON FUNCTION public.{sig} TO music_writer")
 
-    for table in ("entity_merge_ops", "entity_effective_map", "entity_identity_index",
-                  "entity_identity_words", "entity_search_state"):
+    for table in (
+        "entity_merge_ops",
+        "entity_effective_map",
+        "entity_identity_index",
+        "entity_identity_words",
+        "entity_search_state",
+    ):
         run(f"REVOKE ALL ON public.{table} FROM PUBLIC, music_api")
         run(f"GRANT SELECT, INSERT, UPDATE, DELETE ON public.{table} TO music_writer")
-    for table in ("entity_effective_map", "entity_identity_index", "entity_identity_words",
-                  "entity_search_state"):
+    for table in (
+        "entity_effective_map",
+        "entity_identity_index",
+        "entity_identity_words",
+        "entity_search_state",
+    ):
         run(f"GRANT SELECT ON public.{table} TO music_api")
     run("GRANT SELECT ON public.data_generation TO music_api")
 
 
 def downgrade() -> None:
-    run("DROP TABLE IF EXISTS public.entity_merge_ops_archive")
+    # Fail closed: never overwrite an archive left by an earlier downgrade.
+    run(
+        """DO $$ BEGIN
+        IF to_regclass('public.entity_merge_ops_archive') IS NOT NULL THEN
+          RAISE EXCEPTION 'entity_merge_ops_archive already exists; move or drop it deliberately before downgrading 0010';
+        END IF; END $$"""
+    )
     run("CREATE TABLE public.entity_merge_ops_archive AS SELECT * FROM public.entity_merge_ops")
     run("REVOKE ALL ON public.entity_merge_ops_archive FROM PUBLIC, music_api")
     for sig in (
@@ -529,7 +561,12 @@ def downgrade() -> None:
         "md_fold(text)",
     ):
         run(f"DROP FUNCTION public.{sig}")
-    for table in ("entity_search_state", "entity_identity_words", "entity_identity_index",
-                  "entity_effective_map", "entity_merge_ops"):
+    for table in (
+        "entity_search_state",
+        "entity_identity_words",
+        "entity_identity_index",
+        "entity_effective_map",
+        "entity_merge_ops",
+    ):
         run(f"DROP TABLE public.{table}")
     run("ALTER TABLE public.data_generation DROP COLUMN identity_generation")

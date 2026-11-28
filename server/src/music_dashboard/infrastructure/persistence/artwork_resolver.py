@@ -106,13 +106,14 @@ SELECT name FROM (SELECT name, {_FOLD} AS folded FROM (
 WHERE 'name:' || folded = ANY(CAST(:members AS text[]))
 """
 _LEGACY_ROWS = """
-SELECT l.artist_name AS raw, p.artist_name AS primary_name, {title} AS title, count(*) AS plays
+SELECT l.artist_name AS raw, p.artist_name AS primary_name, p.artist_mbid::text AS primary_mbid,
+       {title} AS title, count(*) AS plays
 FROM listens l
 LEFT JOIN listen_artists p ON p.listen_id = l.id AND p.position = 0
 WHERE {ids_null} AND {title} IS NOT NULL
   AND (l.artist_name = ANY(CAST(:names AS text[])) OR p.artist_name = ANY(CAST(:names AS text[]))
        OR p.artist_mbid = ANY(CAST(:mbids AS uuid[])))
-GROUP BY 1, 2, 3
+GROUP BY 1, 2, 3, 4
 """
 
 
@@ -120,8 +121,8 @@ def _legacy_keys(
     c: Connection, kind: str, parsed: Grouped, members: list[str], params: dict[str, Any]
 ) -> list[str]:
     """12.5.4: up to 50 legacy `name:[artist, title]` keys of a Grouped key, derived from the
-    contributing listens' raw / primary-credit strings (plays desc, then key), then the
-    name-only members' own keys. Display only."""
+    raw artist strings of the listens that actually project into the bucket (plays desc, then
+    key). Display only."""
     names = [
         r[0]
         for r in c.execute(
@@ -141,21 +142,35 @@ def _legacy_keys(
             title="l.release_name",
             ids_null="l.release_group_mbid IS NULL AND l.release_mbid IS NULL",
         )
+    rows = [
+        r
+        for r in c.execute(text(sql), {"names": names, "mbids": mbids})
+        if id_fold(r[3]) == parsed.title
+    ]
+
+    # 12.5.1 precedence: a usable primary identity decides alone (mapped -> its root, unmapped
+    # -> the listen is NOT in the group); the raw string only counts for listens without one.
+    def primary_key(mbid: str | None, name: str | None) -> str | None:
+        if mbid:
+            return mbid
+        return f"name:{id_fold(name)}" if name and id_fold(name) else None
+
+    def coordinate(row: Any) -> str | None:
+        return primary_key(row[2], row[1]) or (
+            f"name:{id_fold(row[0])}" if row[0] and id_fold(row[0]) else None
+        )
+
+    roots = canon_lookup(c, sorted({k for r in rows if (k := coordinate(r))}))
     plays: dict[str, int] = {}
-    for raw, primary, title, n in c.execute(text(sql), {"names": names, "mbids": mbids}):
-        if id_fold(title) != parsed.title:
-            continue
-        for s in {raw, primary}:
-            if s and id_fold(s):
-                key = encode_name_key(Pair(id_fold(s), parsed.title))
-                plays[key] = plays.get(key, 0) + n
-    ordered = sorted(plays, key=lambda k: (-plays[k], k))
-    for m in members:
-        if m.startswith("name:") and m[5:]:
-            key = encode_name_key(Pair(m[5:], parsed.title))
-            if key not in plays:
-                ordered.append(key)
-    return ordered[:_MAX_LEGACY_KEYS]
+    for raw, _primary, _mbid, _title, n in (
+        r
+        for r in rows
+        if (hit := roots.get(coordinate(r) or "")) is not None and hit.key == parsed.canonical_key
+    ):
+        if raw and id_fold(raw):  # contract 12.5.4: the RAW artist string's key only
+            key = encode_name_key(Pair(id_fold(raw), parsed.title))
+            plays[key] = plays.get(key, 0) + n
+    return sorted(plays, key=lambda k: (-plays[k], k))[:_MAX_LEGACY_KEYS]
 
 
 def _grouped_name_covers(

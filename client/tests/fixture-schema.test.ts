@@ -10,9 +10,13 @@ const files = import.meta.glob<{ status: number; body: Json }>('../../contracts/
 
 function check(schema: Schema, value: Json, at: string): string[] {
   if (schema.$ref) return check(doc.components.schemas[schema.$ref.split('/').pop()!], value, at)
-  if (schema.anyOf || schema.oneOf) {
-    const options = (schema.anyOf ?? schema.oneOf)!
-    const results = options.map(option => check(option, value, at))
+  if (schema.oneOf) {  // JSON Schema: exactly one alternative must match
+    const results = schema.oneOf.map(option => check(option, value, at))
+    const matching = results.filter(errors => errors.length === 0).length
+    return matching === 1 ? [] : [`${at}: matches ${matching} oneOf alternatives (${results.map(r => r[0]).join(' | ')})`]
+  }
+  if (schema.anyOf) {
+    const results = schema.anyOf.map(option => check(option, value, at))
     return results.some(errors => errors.length === 0) ? [] : [`${at}: matches no alternative (${results.map(r => r[0]).join(' | ')})`]
   }
   if (schema.allOf) return schema.allOf.flatMap(part => check(part, value, at))
@@ -52,18 +56,36 @@ const route: Record<string, [string, string][]> = {
   history_page_canonical: [['/api/history', 'get']],
   preview: [[`${MERGE}/preview`, 'get']],
 }
-const anyMerge: [string, string][] = [[MERGE, 'post'], [`${MERGE}/preview`, 'get'], [`${MERGE}/candidates`, 'get']]
+const commit: [string, string][] = [[MERGE, 'post']]
+const reads: [string, string][] = [[`${MERGE}/preview`, 'get'], [`${MERGE}/candidates`, 'get']]
+// Error fixtures: every listed operation must declare the fixture's exact status and accept its body.
+const errorRoutes: Record<string, [string, string][]> = {
+  error_artist_not_found: [...commit, ...reads],
+  error_auth_required: commit,
+  error_busy: [...commit, ...reads],
+  error_cycle: [...commit, [`${MERGE}/preview`, 'get']],
+  error_editor_auth_unavailable: commit,
+  error_group_too_large: [...commit, [`${MERGE}/preview`, 'get']],
+  error_idempotency_conflict: commit,
+  error_invalid_request: [...commit, ...reads],
+  error_origin_rejected: commit,
+  error_source_not_canonical: [...commit, [`${MERGE}/preview`, 'get']],
+  error_stale_preview: commit,
+  error_target_not_canonical: [...commit, [`${MERGE}/preview`, 'get']],
+  error_unavailable: [...commit, ...reads],
+}
 
 describe('contract fixtures conform to the published OpenAPI responses', () => {
   const entries = Object.entries(files).map(([path, fixture]) => [path.split('/').pop()!.replace('.json', ''), fixture] as const)
   it('finds the fixtures', () => expect(entries.length).toBeGreaterThan(25))
   it.each(entries)('%s', (name, fixture) => {
-    const routes = route[name] ?? (name.startsWith('error_') ? anyMerge : null)
+    const routes = route[name] ?? errorRoutes[name] ?? null
     expect(routes, `no route mapping for fixture ${name}`).not.toBeNull()
     const attempts = routes!.map(([path, method]) => {
       const schema = response(path, method, fixture.status)
       return schema ? check(schema, fixture.body, name) : [`${method} ${path} declares no ${fixture.status} JSON response`]
     })
-    expect(attempts.some(errors => errors.length === 0), attempts.flat().join('\n')).toBe(true)
+    // Bound to its exact operation(s)+status: ALL listed operations must accept it, none may be skipped.
+    expect(attempts.flat().join('\n')).toBe('')
   })
 })
