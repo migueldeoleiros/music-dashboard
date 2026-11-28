@@ -169,6 +169,15 @@ async def _body(request: Request) -> MergeCommitRequest | None:
     response_model=MergeResult,
     status_code=201,
     operation_id="commitMerge",
+    # Body is parsed by hand (guard first, 4 KiB cap); publish its schema for generated clients.
+    openapi_extra={
+        "requestBody": {
+            "required": True,
+            "content": {
+                "application/json": {"schema": {"$ref": "#/components/schemas/MergeCommitRequest"}}
+            },
+        }
+    },
     responses={
         200: {"model": MergeResult},
         **ERRORS,

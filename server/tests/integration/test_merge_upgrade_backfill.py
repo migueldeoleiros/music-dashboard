@@ -36,3 +36,23 @@ def test_upgraded_volume_interrupted_backfill_with_concurrent_writes(fresh_db, a
         assert c.execute(text("SELECT index_ready FROM entity_search_state")).scalar_one()
         assert sum(identity_index.verify(c).values()) == 0
     assert tool.main(["verify"], engine=fresh_db) == 0
+
+
+def test_delta_writers_are_serialized_so_key_swaps_cannot_deadlock(migrated_db):
+    import sqlalchemy
+
+    engine = migrated_db.execution_options(isolation_level="READ COMMITTED")  # not AUTOCOMMIT
+    first = engine.connect()
+    second = engine.connect()
+    try:
+        t1 = first.begin()
+        identity_index.lock_shared(first)
+        t2 = second.begin()
+        second.execute(text("SET LOCAL lock_timeout = '300ms'"))
+        with pytest.raises(sqlalchemy.exc.OperationalError):  # waits instead of interleaving
+            identity_index.lock_shared(second)
+        t2.rollback()
+        t1.rollback()
+    finally:
+        first.close()
+        second.close()

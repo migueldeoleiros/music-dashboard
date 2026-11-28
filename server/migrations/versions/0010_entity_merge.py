@@ -93,10 +93,10 @@ BEGIN
       SELECT w.member, o.target_key, w.depth + 1 FROM walk AS w
         JOIN public.entity_merge_ops AS o
           ON o.entity_type = p_type AND o.status = 'active' AND o.source_key = w.cur
-       WHERE w.depth <= 64
-    ) SELECT 1 FROM walk WHERE depth > 64
+       WHERE w.depth <= 500
+    ) SELECT 1 FROM walk WHERE depth > 500
   ) THEN
-    -- defense in depth: a cycle (or a chain deeper than 64) must never be committed
+    -- defense in depth: a cycle (or a chain deeper than the 500-member group cap) must never be committed
     RAISE EXCEPTION USING ERRCODE = 'MD500', MESSAGE = 'graph_invalid';
   END IF;
   RETURN QUERY
@@ -107,7 +107,7 @@ BEGIN
     SELECT w.member, o.target_key, w.depth + 1 FROM walk AS w
       JOIN public.entity_merge_ops AS o
         ON o.entity_type = p_type AND o.status = 'active' AND o.source_key = w.cur
-     WHERE w.depth <= 64
+     WHERE w.depth <= 500
   ), term AS (
     SELECT w.member, w.cur AS root, w.depth FROM walk AS w
      WHERE NOT EXISTS (SELECT 1 FROM public.entity_merge_ops AS o
@@ -253,7 +253,7 @@ BEGIN
     RAISE EXCEPTION USING ERRCODE = 'MD404', MESSAGE = 'artist_not_found';
   END IF;
   -- 3. graph version pinned by the preview token
-  IF NOT p_token_ok OR p_expected_version <> v_version THEN
+  IF p_token_ok IS NOT TRUE OR p_expected_version <> v_version THEN
     RAISE EXCEPTION USING ERRCODE = 'MD409', MESSAGE = 'stale_preview';
   END IF;
   -- 4. cycle (precise message) before canonical checks

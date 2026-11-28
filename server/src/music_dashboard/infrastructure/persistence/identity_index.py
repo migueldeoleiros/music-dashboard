@@ -73,7 +73,13 @@ def _params(**extra: Any) -> dict[str, Any]:
 
 
 def lock_shared(c: Connection) -> None:
+    """Delta writers: shared vs backfill/rebuild, but serialized among themselves.
+
+    Two syncs can otherwise swap artist keys (A->B and B->A) and deadlock on index rows; deltas
+    are small, so a second exclusive lock (always taken after the first) costs nothing.
+    """
     c.execute(text("SELECT pg_advisory_xact_lock_shared(:ns, :id)"), {"ns": LOCK_NS, "id": LOCK_ID})
+    c.execute(text("SELECT pg_advisory_xact_lock(:ns, :id)"), {"ns": LOCK_NS, "id": LOCK_ID + 1})
 
 
 def lock_exclusive(c: Connection) -> None:

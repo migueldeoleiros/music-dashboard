@@ -595,10 +595,8 @@ def test_guard_order_and_no_engine_before_it_passes(editor, client, spy_engine, 
     ctype = {"Content-Type": "application/json"}
     # no cookie -> 401 (the ONLY auth_required)
     res = client.post("/api/merges/artists", content=raw, headers={"Origin": ORIGIN, **ctype})
-    assert res.status_code == 401 and res.json() == fixture("error_auth_required")["body"] | {
-        "message": res.json()["message"]
-    }
-    assert res.json()["code"] == "auth_required"
+    assert res.status_code == 401 and res.json() == fixture("error_auth_required")["body"]
+    assert res.headers["cache-control"] == "no-store"
     # expired / forged cookie -> 401
     res = client.post(
         "/api/merges/artists",
@@ -626,7 +624,8 @@ def test_guard_order_and_no_engine_before_it_passes(editor, client, spy_engine, 
     res = client.post(
         "/api/merges/artists", content=raw, headers={"Origin": "https://evil.test", **ctype}
     )
-    assert res.status_code == 503 and res.json()["code"] == "editor_auth_unavailable"
+    assert res.status_code == 503
+    assert res.json() == fixture("error_editor_auth_unavailable")["body"]
     assert spy_engine.calls == 0
 
 

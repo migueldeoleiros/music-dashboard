@@ -24,6 +24,18 @@ def test_all_chart_families_and_get_only() -> None:
     assert sum(p.startswith(additive) for p in all_paths) == 6
     assert set(all_paths["/api/editor/session"]) == {"post"}  # unlock only; never refreshes
     assert set(all_paths["/api/merges/artists"]) == {"post"}  # protected commit (no undo route)
+    body = all_paths["/api/merges/artists"]["post"]["requestBody"]
+    assert body["required"] is True
+    assert body["content"]["application/json"]["schema"] == {
+        "$ref": "#/components/schemas/MergeCommitRequest"
+    }
+    assert set(app.openapi()["components"]["schemas"]["MergeCommitRequest"]["required"]) == {
+        "source_key",
+        "target_key",
+        "preview_token",
+        "mapping_version",
+        "idempotency_key",
+    }
     assert set(all_paths["/api/merges/artists/candidates"]) == {"get"}
     assert set(all_paths["/api/merges/artists/preview"]) == {"get"}
     paths = {

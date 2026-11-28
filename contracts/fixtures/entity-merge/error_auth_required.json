@@ -6,7 +6,7 @@
   },
   "body": {
     "code": "auth_required",
-    "message": "Editor authentication required",
+    "message": "Enter the editor passphrase to continue",
     "details": []
   }
 }
