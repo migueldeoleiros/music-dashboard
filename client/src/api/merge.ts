@@ -1,28 +1,15 @@
-// Contract: contracts/entity-merge.md §4, §8.2, §12.3, §12.5.8. Hand-written until the schema is regenerated.
+// Contract: contracts/entity-merge.md §4, §8.2, §12.3, §12.5.8. DTOs come from the generated schema.
+import type { components } from './schema'
 import { ApiRequestError, AuthRequiredError, readErrorBody } from './errors'
 
-export type MergeEntityType = 'artist'
-export type DisplaySide = 'source' | 'target'
-export type MatchClass = 'exact' | 'prefix' | 'word_prefix' | 'substring' | 'fuzzy'
-
-type IdentityBase = {
-  key: string; label: string; kind: 'mbid' | 'name'; mbid: string | null; listens: number
-  alternate_labels: string[]; country: string | null; genres: string[]; sample_albums: string[]
-  first_year: number | null; last_year: number | null; group_size: number; image_url: string | null
-}
-export type MergeCandidate = IdentityBase & { matched_alias: string | null; match: MatchClass }
-export type MergeIdentity = IdentityBase & { members: { key: string; label: string }[]; is_canonical: boolean; image_source: 'own' | 'fallback' | 'none' }
-export type MergeCandidates = { items: MergeCandidate[]; truncated: boolean; search_mode: 'fuzzy' | 'prefix'; mapping_version: string }
-export type MergePreview = {
-  source: MergeIdentity; target: MergeIdentity; direction: 'source_into_target'; mapping_version: string
-  impact: { listens_source: number; listens_target: number; listens_with_both: number; group_size_after: number }
-  warnings: { code: string; message: string }[]; preview_token: string; expires_in: number
-  display_defaults: { name_from: DisplaySide; image_from: DisplaySide }
-}
-export type MergeResult = {
-  operation_id: number; source_key: string; target_key: string; canonical_key: string; mapping_version: string; replayed: boolean
-  status?: 'active' | 'undone'; display_name_from: DisplaySide; display_image_from: DisplaySide; display_name_key: string; display_image_key: string
-}
+type Schemas = components['schemas']
+export type DisplaySide = Schemas['MergeCommitRequest']['display_name_from']
+export type MatchClass = Schemas['MergeCandidate']['match']
+export type MergeCandidate = Schemas['MergeCandidate']
+export type MergeIdentity = Schemas['MergeIdentity']
+export type MergeCandidates = Schemas['MergeCandidatesResponse']
+export type MergePreview = Schemas['MergePreview']
+export type MergeResult = Schemas['MergeResult']
 export type MergeErrorCode = 'invalid_request' | 'auth_required' | 'origin_rejected' | 'artist_not_found' | 'stale_preview' | 'cycle'
   | 'source_not_canonical' | 'target_not_canonical' | 'group_too_large' | 'idempotency_conflict' | 'editor_auth_unavailable'
   | 'unavailable' | 'busy' | 'search_unavailable'
@@ -82,7 +69,7 @@ export async function commitMerge(p: CommitParams, signal?: AbortSignal): Promis
     body: JSON.stringify({
       source_key: p.sourceKey, target_key: p.targetKey, preview_token: p.preview.preview_token, mapping_version: p.preview.mapping_version,
       idempotency_key: p.idempotencyKey, display_name_from: p.displayNameFrom ?? 'target', display_image_from: p.displayImageFrom ?? 'target',
-    }),
+    } satisfies Schemas['MergeCommitRequest']),
   })
   if (!response.ok) {
     const error = await failure(response)
