@@ -819,6 +819,34 @@ export interface components {
             /** Truncated */
             truncated: boolean;
         };
+        /** MergeCommitRequest */
+        MergeCommitRequest: {
+            /**
+             * Display Image From
+             * @default target
+             * @enum {string}
+             */
+            display_image_from: "source" | "target";
+            /**
+             * Display Name From
+             * @default target
+             * @enum {string}
+             */
+            display_name_from: "source" | "target";
+            /**
+             * Idempotency Key
+             * Format: uuid
+             */
+            idempotency_key: string;
+            /** Mapping Version */
+            mapping_version: string;
+            /** Preview Token */
+            preview_token: string;
+            /** Source Key */
+            source_key: string;
+            /** Target Key */
+            target_key: string;
+        };
         /** MergeDisplayDefaults */
         MergeDisplayDefaults: {
             /**
@@ -1814,7 +1842,11 @@ export interface operations {
             path?: never;
             cookie?: never;
         };
-        requestBody?: never;
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["MergeCommitRequest"];
+            };
+        };
         responses: {
             /** @description OK */
             200: {

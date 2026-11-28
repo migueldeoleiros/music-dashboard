@@ -1086,6 +1086,61 @@
         "title": "MergeCandidatesResponse",
         "type": "object"
       },
+      "MergeCommitRequest": {
+        "additionalProperties": false,
+        "properties": {
+          "display_image_from": {
+            "default": "target",
+            "enum": [
+              "source",
+              "target"
+            ],
+            "title": "Display Image From",
+            "type": "string"
+          },
+          "display_name_from": {
+            "default": "target",
+            "enum": [
+              "source",
+              "target"
+            ],
+            "title": "Display Name From",
+            "type": "string"
+          },
+          "idempotency_key": {
+            "format": "uuid",
+            "title": "Idempotency Key",
+            "type": "string"
+          },
+          "mapping_version": {
+            "pattern": "^[0-9]{1,18}$",
+            "title": "Mapping Version",
+            "type": "string"
+          },
+          "preview_token": {
+            "maxLength": 2048,
+            "title": "Preview Token",
+            "type": "string"
+          },
+          "source_key": {
+            "title": "Source Key",
+            "type": "string"
+          },
+          "target_key": {
+            "title": "Target Key",
+            "type": "string"
+          }
+        },
+        "required": [
+          "source_key",
+          "target_key",
+          "preview_token",
+          "mapping_version",
+          "idempotency_key"
+        ],
+        "title": "MergeCommitRequest",
+        "type": "object"
+      },
       "MergeDisplayDefaults": {
         "additionalProperties": false,
         "properties": {
@@ -3165,6 +3220,16 @@
     "/api/merges/artists": {
       "post": {
         "operationId": "commitMerge",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/MergeCommitRequest"
+              }
+            }
+          },
+          "required": true
+        },
         "responses": {
           "200": {
             "content": {
