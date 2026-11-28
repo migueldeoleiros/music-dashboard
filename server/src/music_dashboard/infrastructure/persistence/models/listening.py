@@ -28,6 +28,7 @@ class Listen(Base):
     __table_args__ = (
         UniqueConstraint("user_name", "listened_at", "recording_msid"),
         Index("ix_listens_listened_at", "listened_at"),
+        Index("ix_listens_history_keyset", text("listened_at DESC"), text("id DESC")),
         Index(
             "ix_listens_recording_mbid",
             "recording_mbid",
@@ -62,6 +63,7 @@ class ListenArtist(Base):
 
     __tablename__ = "listen_artists"
     __table_args__ = (
+        Index("ix_listen_artists_artist_listen", "artist_mbid", "listen_id"),
         Index(
             "ix_listen_artists_artist_mbid",
             "artist_mbid",

@@ -2,6 +2,13 @@ from .artwork import Artwork, ArtworkName
 from .base import Base
 from .ingestion import QuarantinedListen, RawListen, RefreshState, SyncRun, SyncState
 from .listening import Listen, ListenArtist
+from .merge import (
+    EntityEffectiveMap,
+    EntityIdentityIndex,
+    EntityIdentityWord,
+    EntityMergeOp,
+    EntitySearchState,
+)
 from .metadata import (
     ArtistCountry,
     DataGeneration,
@@ -21,6 +28,11 @@ __all__ = [
     "Base",
     "DataGeneration",
     "EnrichmentQueueItem",
+    "EntityEffectiveMap",
+    "EntityIdentityIndex",
+    "EntityIdentityWord",
+    "EntityMergeOp",
+    "EntitySearchState",
     "EntityGenre",
     "Genre",
     "Listen",
