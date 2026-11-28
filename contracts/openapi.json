@@ -58,12 +58,27 @@
       "ArtistHeatmap": {
         "additionalProperties": false,
         "properties": {
+          "artist_key": {
+            "title": "Artist Key",
+            "type": "string"
+          },
           "cells": {
             "items": {
               "$ref": "#/components/schemas/HeatmapCell"
             },
             "title": "Cells",
             "type": "array"
+          },
+          "resolved_from": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Resolved From"
           },
           "timezone": {
             "title": "Timezone",
@@ -88,6 +103,7 @@
           }
         },
         "required": [
+          "artist_key",
           "year",
           "years",
           "timezone",
@@ -135,6 +151,10 @@
       "ArtistRankingPage": {
         "additionalProperties": false,
         "properties": {
+          "artist_key": {
+            "title": "Artist Key",
+            "type": "string"
+          },
           "dimension": {
             "enum": [
               "albums",
@@ -164,10 +184,22 @@
               }
             ],
             "title": "Next Cursor"
+          },
+          "resolved_from": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Resolved From"
           }
         },
         "required": [
           "dimension",
+          "artist_key",
           "items",
           "next_cursor",
           "generation"
@@ -178,6 +210,10 @@
       "ArtistRecentPage": {
         "additionalProperties": false,
         "properties": {
+          "artist_key": {
+            "title": "Artist Key",
+            "type": "string"
+          },
           "generation": {
             "title": "Generation",
             "type": "string"
@@ -199,9 +235,21 @@
               }
             ],
             "title": "Next Cursor"
+          },
+          "resolved_from": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Resolved From"
           }
         },
         "required": [
+          "artist_key",
           "items",
           "next_cursor",
           "generation"
@@ -237,6 +285,17 @@
           "label": {
             "title": "Label",
             "type": "string"
+          },
+          "resolved_from": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Resolved From"
           },
           "total_listens": {
             "minimum": 0.0,
@@ -843,6 +902,559 @@
           "timezone"
         ],
         "title": "HistoryPage",
+        "type": "object"
+      },
+      "MergeCandidate": {
+        "additionalProperties": false,
+        "properties": {
+          "alternate_labels": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Alternate Labels",
+            "type": "array"
+          },
+          "country": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Country"
+          },
+          "first_year": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "First Year"
+          },
+          "genres": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Genres",
+            "type": "array"
+          },
+          "group_size": {
+            "title": "Group Size",
+            "type": "integer"
+          },
+          "image_url": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Image Url"
+          },
+          "key": {
+            "title": "Key",
+            "type": "string"
+          },
+          "kind": {
+            "enum": [
+              "mbid",
+              "name"
+            ],
+            "title": "Kind",
+            "type": "string"
+          },
+          "label": {
+            "title": "Label",
+            "type": "string"
+          },
+          "last_year": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Last Year"
+          },
+          "listens": {
+            "title": "Listens",
+            "type": "integer"
+          },
+          "match": {
+            "enum": [
+              "exact",
+              "prefix",
+              "word_prefix",
+              "substring",
+              "fuzzy"
+            ],
+            "title": "Match",
+            "type": "string"
+          },
+          "matched_alias": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Matched Alias"
+          },
+          "mbid": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Mbid"
+          },
+          "sample_albums": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Sample Albums",
+            "type": "array"
+          }
+        },
+        "required": [
+          "key",
+          "label",
+          "kind",
+          "mbid",
+          "listens",
+          "alternate_labels",
+          "matched_alias",
+          "match",
+          "country",
+          "genres",
+          "sample_albums",
+          "first_year",
+          "last_year",
+          "group_size",
+          "image_url"
+        ],
+        "title": "MergeCandidate",
+        "type": "object"
+      },
+      "MergeCandidatesResponse": {
+        "additionalProperties": false,
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/MergeCandidate"
+            },
+            "title": "Items",
+            "type": "array"
+          },
+          "mapping_version": {
+            "title": "Mapping Version",
+            "type": "string"
+          },
+          "search_mode": {
+            "enum": [
+              "fuzzy",
+              "prefix"
+            ],
+            "title": "Search Mode",
+            "type": "string"
+          },
+          "truncated": {
+            "title": "Truncated",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "items",
+          "truncated",
+          "search_mode",
+          "mapping_version"
+        ],
+        "title": "MergeCandidatesResponse",
+        "type": "object"
+      },
+      "MergeDisplayDefaults": {
+        "additionalProperties": false,
+        "properties": {
+          "image_from": {
+            "default": "target",
+            "enum": [
+              "source",
+              "target"
+            ],
+            "title": "Image From",
+            "type": "string"
+          },
+          "name_from": {
+            "default": "target",
+            "enum": [
+              "source",
+              "target"
+            ],
+            "title": "Name From",
+            "type": "string"
+          }
+        },
+        "title": "MergeDisplayDefaults",
+        "type": "object"
+      },
+      "MergeIdentity": {
+        "additionalProperties": false,
+        "properties": {
+          "alternate_labels": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Alternate Labels",
+            "type": "array"
+          },
+          "country": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Country"
+          },
+          "first_year": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "First Year"
+          },
+          "genres": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Genres",
+            "type": "array"
+          },
+          "group_size": {
+            "title": "Group Size",
+            "type": "integer"
+          },
+          "image_source": {
+            "enum": [
+              "own",
+              "fallback",
+              "none"
+            ],
+            "title": "Image Source",
+            "type": "string"
+          },
+          "image_url": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Image Url"
+          },
+          "is_canonical": {
+            "title": "Is Canonical",
+            "type": "boolean"
+          },
+          "key": {
+            "title": "Key",
+            "type": "string"
+          },
+          "kind": {
+            "enum": [
+              "mbid",
+              "name"
+            ],
+            "title": "Kind",
+            "type": "string"
+          },
+          "label": {
+            "title": "Label",
+            "type": "string"
+          },
+          "last_year": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Last Year"
+          },
+          "listens": {
+            "title": "Listens",
+            "type": "integer"
+          },
+          "mbid": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Mbid"
+          },
+          "members": {
+            "items": {
+              "$ref": "#/components/schemas/MergeMember"
+            },
+            "maxItems": 10,
+            "title": "Members",
+            "type": "array"
+          },
+          "sample_albums": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Sample Albums",
+            "type": "array"
+          }
+        },
+        "required": [
+          "key",
+          "label",
+          "kind",
+          "mbid",
+          "listens",
+          "alternate_labels",
+          "country",
+          "genres",
+          "sample_albums",
+          "first_year",
+          "last_year",
+          "group_size",
+          "image_url",
+          "members",
+          "image_source",
+          "is_canonical"
+        ],
+        "title": "MergeIdentity",
+        "type": "object"
+      },
+      "MergeImpact": {
+        "additionalProperties": false,
+        "properties": {
+          "group_size_after": {
+            "title": "Group Size After",
+            "type": "integer"
+          },
+          "listens_source": {
+            "title": "Listens Source",
+            "type": "integer"
+          },
+          "listens_target": {
+            "title": "Listens Target",
+            "type": "integer"
+          },
+          "listens_with_both": {
+            "title": "Listens With Both",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "listens_source",
+          "listens_target",
+          "listens_with_both",
+          "group_size_after"
+        ],
+        "title": "MergeImpact",
+        "type": "object"
+      },
+      "MergeMember": {
+        "additionalProperties": false,
+        "properties": {
+          "key": {
+            "title": "Key",
+            "type": "string"
+          },
+          "label": {
+            "title": "Label",
+            "type": "string"
+          }
+        },
+        "required": [
+          "key",
+          "label"
+        ],
+        "title": "MergeMember",
+        "type": "object"
+      },
+      "MergePreview": {
+        "additionalProperties": false,
+        "properties": {
+          "direction": {
+            "const": "source_into_target",
+            "default": "source_into_target",
+            "title": "Direction",
+            "type": "string"
+          },
+          "display_defaults": {
+            "$ref": "#/components/schemas/MergeDisplayDefaults",
+            "default": {
+              "image_from": "target",
+              "name_from": "target"
+            }
+          },
+          "expires_in": {
+            "title": "Expires In",
+            "type": "integer"
+          },
+          "impact": {
+            "$ref": "#/components/schemas/MergeImpact"
+          },
+          "mapping_version": {
+            "title": "Mapping Version",
+            "type": "string"
+          },
+          "preview_token": {
+            "title": "Preview Token",
+            "type": "string"
+          },
+          "source": {
+            "$ref": "#/components/schemas/MergeIdentity"
+          },
+          "target": {
+            "$ref": "#/components/schemas/MergeIdentity"
+          },
+          "warnings": {
+            "items": {
+              "$ref": "#/components/schemas/MergeWarning"
+            },
+            "title": "Warnings",
+            "type": "array"
+          }
+        },
+        "required": [
+          "source",
+          "target",
+          "mapping_version",
+          "impact",
+          "warnings",
+          "preview_token",
+          "expires_in"
+        ],
+        "title": "MergePreview",
+        "type": "object"
+      },
+      "MergeResult": {
+        "additionalProperties": false,
+        "properties": {
+          "canonical_key": {
+            "title": "Canonical Key",
+            "type": "string"
+          },
+          "display_image_from": {
+            "enum": [
+              "source",
+              "target"
+            ],
+            "title": "Display Image From",
+            "type": "string"
+          },
+          "display_image_key": {
+            "title": "Display Image Key",
+            "type": "string"
+          },
+          "display_name_from": {
+            "enum": [
+              "source",
+              "target"
+            ],
+            "title": "Display Name From",
+            "type": "string"
+          },
+          "display_name_key": {
+            "title": "Display Name Key",
+            "type": "string"
+          },
+          "mapping_version": {
+            "title": "Mapping Version",
+            "type": "string"
+          },
+          "operation_id": {
+            "title": "Operation Id",
+            "type": "integer"
+          },
+          "replayed": {
+            "title": "Replayed",
+            "type": "boolean"
+          },
+          "source_key": {
+            "title": "Source Key",
+            "type": "string"
+          },
+          "status": {
+            "enum": [
+              "active",
+              "undone"
+            ],
+            "title": "Status",
+            "type": "string"
+          },
+          "target_key": {
+            "title": "Target Key",
+            "type": "string"
+          }
+        },
+        "required": [
+          "operation_id",
+          "source_key",
+          "target_key",
+          "canonical_key",
+          "mapping_version",
+          "replayed",
+          "status",
+          "display_name_from",
+          "display_image_from",
+          "display_name_key",
+          "display_image_key"
+        ],
+        "title": "MergeResult",
+        "type": "object"
+      },
+      "MergeWarning": {
+        "additionalProperties": false,
+        "properties": {
+          "code": {
+            "title": "Code",
+            "type": "string"
+          },
+          "message": {
+            "title": "Message",
+            "type": "string"
+          }
+        },
+        "required": [
+          "code",
+          "message"
+        ],
+        "title": "MergeWarning",
         "type": "object"
       },
       "PieResponse": {
@@ -2547,6 +3159,275 @@
         "summary": "Public History",
         "tags": [
           "artist-history"
+        ]
+      }
+    },
+    "/api/merges/artists": {
+      "post": {
+        "operationId": "commitMerge",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MergeResult"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MergeResult"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RefreshError"
+                }
+              }
+            },
+            "description": "Bad Request"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RefreshError"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RefreshError"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RefreshError"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RefreshError"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RefreshError"
+                }
+              }
+            },
+            "description": "Service Unavailable"
+          }
+        },
+        "summary": "Commit",
+        "tags": [
+          "merge"
+        ]
+      }
+    },
+    "/api/merges/artists/candidates": {
+      "get": {
+        "operationId": "searchMergeCandidates",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "source_key",
+            "required": true,
+            "schema": {
+              "maxLength": 1100,
+              "title": "Source Key",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "q",
+            "required": true,
+            "schema": {
+              "maxLength": 400,
+              "title": "Q",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "default": 10,
+              "maximum": 20,
+              "minimum": 1,
+              "title": "Limit",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MergeCandidatesResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RefreshError"
+                }
+              }
+            },
+            "description": "Bad Request"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RefreshError"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RefreshError"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RefreshError"
+                }
+              }
+            },
+            "description": "Service Unavailable"
+          }
+        },
+        "summary": "Candidates",
+        "tags": [
+          "merge"
+        ]
+      }
+    },
+    "/api/merges/artists/preview": {
+      "get": {
+        "operationId": "previewMerge",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "source_key",
+            "required": true,
+            "schema": {
+              "maxLength": 1100,
+              "title": "Source Key",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "target_key",
+            "required": true,
+            "schema": {
+              "maxLength": 1100,
+              "title": "Target Key",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MergePreview"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RefreshError"
+                }
+              }
+            },
+            "description": "Bad Request"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RefreshError"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RefreshError"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RefreshError"
+                }
+              }
+            },
+            "description": "Service Unavailable"
+          }
+        },
+        "summary": "Preview",
+        "tags": [
+          "merge"
         ]
       }
     },

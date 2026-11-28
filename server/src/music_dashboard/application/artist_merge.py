@@ -5,6 +5,7 @@ snapshots (REPEATABLE READ READ ONLY, no row locks). Commit calls the SECURITY D
 `public.entity_merge_commit` as the API role; the function re-validates everything under the
 `data_generation` row lock. This module never writes anything itself.
 """
+# ruff: noqa: E501
 
 from __future__ import annotations
 

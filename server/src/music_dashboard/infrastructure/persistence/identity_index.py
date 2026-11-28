@@ -9,6 +9,7 @@ shared advisory lock; backfill/rebuild recompute exact counts under the exclusiv
 can never interleave inside one batch. `first_at`/`last_at` and labels only ever widen on deltas
 (removals leave them); a backfill/rebuild recompute makes them exact again.
 """
+# ruff: noqa: E501
 
 from __future__ import annotations
 

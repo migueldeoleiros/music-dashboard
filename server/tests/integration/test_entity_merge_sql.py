@@ -1,4 +1,5 @@
 """SQL layer of the entity merge (migration 0010): commit/undo/replay/errors/map/grants."""
+# ruff: noqa: E501
 
 import uuid
 
@@ -20,7 +21,10 @@ def add(c, name, mbid=None, at="2026-01-01T00:00:00Z", n=1):
                     VALUES ('t',CAST(:at AS timestamptz),CAST(:m AS uuid),'t',:n,'al') RETURNING id"""),
             {"at": at, "m": str(uuid.uuid4()), "n": name},
         ).scalar_one()
-        c.execute(text("INSERT INTO listen_artists VALUES (:l,0,:n,CAST(:m AS uuid))"), {"l": lid, "n": name, "m": mbid})
+        c.execute(
+            text("INSERT INTO listen_artists VALUES (:l,0,:n,CAST(:m AS uuid))"),
+            {"l": lid, "n": name, "m": mbid},
+        )
 
 
 @pytest.fixture
@@ -37,10 +41,14 @@ def commit(c, s, t, idem=None, version=None, ok=True, nf="target", imf="target")
     idem = idem or uuid.uuid4()
     if version is None:
         version = c.execute(text("SELECT identity_generation FROM data_generation")).scalar_one()
-    return c.execute(
-        text("SELECT * FROM public.entity_merge_commit(:s,:t,:i,:v,:ok,:nf,:imf)"),
-        {"s": s, "t": t, "i": idem, "v": version, "ok": ok, "nf": nf, "imf": imf},
-    ).mappings().one()
+    return (
+        c.execute(
+            text("SELECT * FROM public.entity_merge_commit(:s,:t,:i,:v,:ok,:nf,:imf)"),
+            {"s": s, "t": t, "i": idem, "v": version, "ok": ok, "nf": nf, "imf": imf},
+        )
+        .mappings()
+        .one()
+    )
 
 
 def err(db, *a, **k):
@@ -52,7 +60,10 @@ def err(db, *a, **k):
 
 def map_rows(db):
     with db.connect() as c:
-        return {r.member_key: (r.canonical_key, r.canonical_label) for r in c.execute(text("SELECT * FROM entity_effective_map"))}
+        return {
+            r.member_key: (r.canonical_key, r.canonical_label)
+            for r in c.execute(text("SELECT * FROM entity_effective_map"))
+        }
 
 
 @pytest.mark.parametrize("ready", [True, False])
@@ -80,7 +91,9 @@ def test_commit_undo_replay_and_errors(db, ready):
         v = c.execute(text("SELECT identity_generation FROM data_generation")).scalar_one()
     assert v == 2 and map_rows(db) == {}
     with db.begin() as c:
-        u = c.execute(text("SELECT * FROM entity_merge_undo(:o,NULL)"), {"o": r["operation_id"]}).one()
+        u = c.execute(
+            text("SELECT * FROM entity_merge_undo(:o,NULL)"), {"o": r["operation_id"]}
+        ).one()
     assert u.changed is False
     with db.begin() as c:  # replay after undo keeps status undone
         r3 = commit(c, "name:alpha", A, idem=idem, version=0)
@@ -107,10 +120,16 @@ def test_repair_noop_and_detects_drift(db):
     with db.begin() as c:
         commit(c, "name:alpha", A)
     with db.begin() as c:
-        assert c.execute(text("SELECT changed FROM entity_effective_repair('artist')")).scalar_one() is False
+        assert (
+            c.execute(text("SELECT changed FROM entity_effective_repair('artist')")).scalar_one()
+            is False
+        )
         c.execute(text("DELETE FROM entity_effective_map WHERE member_key='name:alpha'"))
     with db.begin() as c:
-        assert c.execute(text("SELECT changed FROM entity_effective_repair('artist')")).scalar_one() is True
+        assert (
+            c.execute(text("SELECT changed FROM entity_effective_repair('artist')")).scalar_one()
+            is True
+        )
     assert "name:alpha" in map_rows(db)
 
 
@@ -136,22 +155,34 @@ def test_api_role_grants(db, api_url):
                 c.execute(text(sql))
         assert "permission denied" in str(e.value.orig), sql
     with api.connect() as c:
-        for t in ("entity_effective_map", "entity_identity_index", "entity_identity_words", "entity_search_state"):
+        for t in (
+            "entity_effective_map",
+            "entity_identity_index",
+            "entity_identity_words",
+            "entity_search_state",
+        ):
             c.execute(text(f"SELECT 1 FROM {t} LIMIT 1"))
     api.dispose()
 
 
 def _index(db):
     with db.connect() as c:
-        return {r.key: r.listens for r in c.execute(text("SELECT key, listens FROM entity_identity_index"))}
+        return {
+            r.key: r.listens
+            for r in c.execute(text("SELECT key, listens FROM entity_identity_index"))
+        }
 
 
 def test_index_parity_and_delta(migrated_db):
     with migrated_db.begin() as c:
         add(c, "Alpha", A, n=2)
         add(c, "Zed", None)
-        c.execute(text("INSERT INTO listens(user_name,listened_at,recording_msid,track_name,artist_name,release_name) "
-                       "VALUES ('t','2026-01-01',gen_random_uuid(),'t','Solo Credit-less','x')"))
+        c.execute(
+            text(
+                "INSERT INTO listens(user_name,listened_at,recording_msid,track_name,artist_name,release_name) "
+                "VALUES ('t','2026-01-01',gen_random_uuid(),'t','Solo Credit-less','x')"
+            )
+        )
         identity_index.recompute_all(c)
         assert identity_index.verify(c) == {"missing": 0, "mismatched": 0, "extra": 0}
     assert _index(migrated_db) == {A: 2, "name:zed": 1, "name:solo credit-less": 1}

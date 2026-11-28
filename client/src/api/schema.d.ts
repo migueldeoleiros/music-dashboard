@@ -228,6 +228,57 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/merges/artists": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Commit */
+        post: operations["commitMerge"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/merges/artists/candidates": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Candidates */
+        get: operations["searchMergeCandidates"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/merges/artists/preview": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Preview */
+        get: operations["previewMerge"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/pies/artists": {
         parameters: {
             query?: never;
@@ -387,8 +438,12 @@ export interface components {
         };
         /** ArtistHeatmap */
         ArtistHeatmap: {
+            /** Artist Key */
+            artist_key: string;
             /** Cells */
             cells: components["schemas"]["HeatmapCell"][];
+            /** Resolved From */
+            resolved_from?: string | null;
             /** Timezone */
             timezone: string;
             /**
@@ -415,6 +470,8 @@ export interface components {
         };
         /** ArtistRankingPage */
         ArtistRankingPage: {
+            /** Artist Key */
+            artist_key: string;
             /**
              * Dimension
              * @enum {string}
@@ -426,15 +483,21 @@ export interface components {
             items: components["schemas"]["ArtistRankedItem"][];
             /** Next Cursor */
             next_cursor: string | null;
+            /** Resolved From */
+            resolved_from?: string | null;
         };
         /** ArtistRecentPage */
         ArtistRecentPage: {
+            /** Artist Key */
+            artist_key: string;
             /** Generation */
             generation: string;
             /** Items */
             items: components["schemas"]["PublicSong"][];
             /** Next Cursor */
             next_cursor: string | null;
+            /** Resolved From */
+            resolved_from?: string | null;
         };
         /** ArtistSummary */
         ArtistSummary: {
@@ -446,6 +509,8 @@ export interface components {
             key: string;
             /** Label */
             label: string;
+            /** Resolved From */
+            resolved_from?: string | null;
             /** Total Listens */
             total_listens: number;
         };
@@ -700,6 +765,201 @@ export interface components {
             next_cursor: string | null;
             /** Timezone */
             timezone: string;
+        };
+        /** MergeCandidate */
+        MergeCandidate: {
+            /** Alternate Labels */
+            alternate_labels: string[];
+            /** Country */
+            country: string | null;
+            /** First Year */
+            first_year: number | null;
+            /** Genres */
+            genres: string[];
+            /** Group Size */
+            group_size: number;
+            /** Image Url */
+            image_url: string | null;
+            /** Key */
+            key: string;
+            /**
+             * Kind
+             * @enum {string}
+             */
+            kind: "mbid" | "name";
+            /** Label */
+            label: string;
+            /** Last Year */
+            last_year: number | null;
+            /** Listens */
+            listens: number;
+            /**
+             * Match
+             * @enum {string}
+             */
+            match: "exact" | "prefix" | "word_prefix" | "substring" | "fuzzy";
+            /** Matched Alias */
+            matched_alias: string | null;
+            /** Mbid */
+            mbid: string | null;
+            /** Sample Albums */
+            sample_albums: string[];
+        };
+        /** MergeCandidatesResponse */
+        MergeCandidatesResponse: {
+            /** Items */
+            items: components["schemas"]["MergeCandidate"][];
+            /** Mapping Version */
+            mapping_version: string;
+            /**
+             * Search Mode
+             * @enum {string}
+             */
+            search_mode: "fuzzy" | "prefix";
+            /** Truncated */
+            truncated: boolean;
+        };
+        /** MergeDisplayDefaults */
+        MergeDisplayDefaults: {
+            /**
+             * Image From
+             * @default target
+             * @enum {string}
+             */
+            image_from: "source" | "target";
+            /**
+             * Name From
+             * @default target
+             * @enum {string}
+             */
+            name_from: "source" | "target";
+        };
+        /** MergeIdentity */
+        MergeIdentity: {
+            /** Alternate Labels */
+            alternate_labels: string[];
+            /** Country */
+            country: string | null;
+            /** First Year */
+            first_year: number | null;
+            /** Genres */
+            genres: string[];
+            /** Group Size */
+            group_size: number;
+            /**
+             * Image Source
+             * @enum {string}
+             */
+            image_source: "own" | "fallback" | "none";
+            /** Image Url */
+            image_url: string | null;
+            /** Is Canonical */
+            is_canonical: boolean;
+            /** Key */
+            key: string;
+            /**
+             * Kind
+             * @enum {string}
+             */
+            kind: "mbid" | "name";
+            /** Label */
+            label: string;
+            /** Last Year */
+            last_year: number | null;
+            /** Listens */
+            listens: number;
+            /** Mbid */
+            mbid: string | null;
+            /** Members */
+            members: components["schemas"]["MergeMember"][];
+            /** Sample Albums */
+            sample_albums: string[];
+        };
+        /** MergeImpact */
+        MergeImpact: {
+            /** Group Size After */
+            group_size_after: number;
+            /** Listens Source */
+            listens_source: number;
+            /** Listens Target */
+            listens_target: number;
+            /** Listens With Both */
+            listens_with_both: number;
+        };
+        /** MergeMember */
+        MergeMember: {
+            /** Key */
+            key: string;
+            /** Label */
+            label: string;
+        };
+        /** MergePreview */
+        MergePreview: {
+            /**
+             * Direction
+             * @default source_into_target
+             * @constant
+             */
+            direction: "source_into_target";
+            /**
+             * @default {
+             *       "image_from": "target",
+             *       "name_from": "target"
+             *     }
+             */
+            display_defaults: components["schemas"]["MergeDisplayDefaults"];
+            /** Expires In */
+            expires_in: number;
+            impact: components["schemas"]["MergeImpact"];
+            /** Mapping Version */
+            mapping_version: string;
+            /** Preview Token */
+            preview_token: string;
+            source: components["schemas"]["MergeIdentity"];
+            target: components["schemas"]["MergeIdentity"];
+            /** Warnings */
+            warnings: components["schemas"]["MergeWarning"][];
+        };
+        /** MergeResult */
+        MergeResult: {
+            /** Canonical Key */
+            canonical_key: string;
+            /**
+             * Display Image From
+             * @enum {string}
+             */
+            display_image_from: "source" | "target";
+            /** Display Image Key */
+            display_image_key: string;
+            /**
+             * Display Name From
+             * @enum {string}
+             */
+            display_name_from: "source" | "target";
+            /** Display Name Key */
+            display_name_key: string;
+            /** Mapping Version */
+            mapping_version: string;
+            /** Operation Id */
+            operation_id: number;
+            /** Replayed */
+            replayed: boolean;
+            /** Source Key */
+            source_key: string;
+            /**
+             * Status
+             * @enum {string}
+             */
+            status: "active" | "undone";
+            /** Target Key */
+            target_key: string;
+        };
+        /** MergeWarning */
+        MergeWarning: {
+            /** Code */
+            code: string;
+            /** Message */
+            message: string;
         };
         /** PieResponse */
         PieResponse: {
@@ -1543,6 +1803,208 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    commitMerge: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MergeResult"];
+                };
+            };
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MergeResult"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RefreshError"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RefreshError"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RefreshError"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RefreshError"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RefreshError"];
+                };
+            };
+            /** @description Service Unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RefreshError"];
+                };
+            };
+        };
+    };
+    searchMergeCandidates: {
+        parameters: {
+            query: {
+                source_key: string;
+                q: string;
+                limit?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MergeCandidatesResponse"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RefreshError"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RefreshError"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RefreshError"];
+                };
+            };
+            /** @description Service Unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RefreshError"];
+                };
+            };
+        };
+    };
+    previewMerge: {
+        parameters: {
+            query: {
+                source_key: string;
+                target_key: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MergePreview"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RefreshError"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RefreshError"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RefreshError"];
+                };
+            };
+            /** @description Service Unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RefreshError"];
                 };
             };
         };

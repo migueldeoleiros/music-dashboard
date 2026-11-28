@@ -7,6 +7,7 @@ The database comes from MUSIC_DATABASE_URL (same resolution as the other host to
 web route for any of this. Exit codes: 0 ok, 1 error/usage, 2 drift or failed verification,
 3 undo of an already-undone operation.
 """
+# ruff: noqa: E501
 
 from __future__ import annotations
 
