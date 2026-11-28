@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { fetchRefresh, type RefreshStatus } from '../../api/refresh'
+import { unlockEditor, UnlockError, type UnlockFailure } from '../../api/editor'
+import { fetchRefresh, RefreshRequestError, type RefreshStatus } from '../../api/refresh'
 
 const storageKey = 'music-refresh-request'
 const active = (status: RefreshStatus['status']) => ['pending', 'running', 'deferred'].includes(status)
@@ -9,6 +10,14 @@ function rememberedRequest() {
 }
 function rememberRequest(id: string | null) {
   try { if (id) sessionStorage.setItem(storageKey, id) } catch { /* Storage is optional. */ }
+}
+
+export const unlockMessages: Record<UnlockFailure, string> = {
+  invalid_credentials: 'Incorrect passphrase.',
+  rate_limited: 'Too many attempts. Wait a few minutes and try again.',
+  unavailable: 'Editing is not available right now.',
+  origin_rejected: 'Unlocking is not allowed from this address.',
+  failed: 'Could not unlock. Try again.',
 }
 
 function statusText(data: RefreshStatus) {
@@ -38,10 +47,17 @@ export function useRefresh() {
       return data?.enabled && (active(data.status) || (data.cooldown_until && Date.parse(data.cooldown_until) > Date.now())) ? 3000 : false
     },
   })
-  const admission = useMutation({
+  // At most one refresh intent waits for unlock. It is consumed (nulled) before replay and
+  // discarded by cancel, so a login that finishes later can never dispatch it.
+  const intent = useRef<number | null>(null)
+  const intentCount = useRef(0)
+  const [prompting, setPrompting] = useState(false)
+  const admission = useMutation<RefreshStatus, Error, { replay: boolean }>({
+    retry: false,
     mutationFn: () => fetchRefresh('POST'),
     onMutate: () => client.cancelQueries({ queryKey: ['refresh'] }),
     onSuccess: async data => {
+      intent.current = null
       // A pre-admission GET (including a polling read during POST) must never replace
       // the admitted UUID with an older snapshot and stop its polling.
       await client.cancelQueries({ queryKey: ['refresh'] })
@@ -50,8 +66,18 @@ export function useRefresh() {
       client.setQueryData(['refresh'], data)
       await client.invalidateQueries({ queryKey: ['refresh'] })
     },
-    onError: () => { void status.refetch() },
+    onError: (error, { replay }) => {
+      // Only an explicit auth_required on the first attempt opens the prompt; anything else
+      // (ambiguous failure, replay rejection) is final and never retried automatically.
+      if (!replay && error instanceof RefreshRequestError && error.authRequired && intent.current !== null) {
+        setPrompting(true)
+        return
+      }
+      intent.current = null
+      void status.refetch()
+    },
   })
+  const login = useMutation({ retry: false, mutationFn: (passphrase: string) => unlockEditor(passphrase) })
   const data = status.data
   useEffect(() => {
     if (!data?.cooldown_until) return
@@ -70,14 +96,40 @@ export function useRefresh() {
   if (status.isPending || status.isError && !data || !data?.enabled) return { enabled: false as const }
   const busy = active(data.status)
   const cooling = !!data.cooldown_until && Date.parse(data.cooldown_until) > now
-  const feedback = admission.isError ? admission.error.message : [
+  const promptedOnly = admission.isError && !admission.variables.replay && admission.error instanceof RefreshRequestError && admission.error.authRequired
+  const feedback = admission.isError && !promptedOnly ? admission.error.message : [
     superseded ? 'A newer shared request replaced your refresh. Showing its status.' : '',
     status.isError ? 'Refresh status unavailable.' : statusText(data),
     !busy && cooling ? 'Shared cooldown active.' : '',
   ].filter(Boolean).join(' ')
   return {
     enabled: true as const, feedback,
-    disabled: admission.isPending || busy || cooling || status.isError,
-    refresh: () => admission.mutate(),
+    disabled: admission.isPending || prompting || busy || cooling || status.isError,
+    refresh: () => {
+      if (intent.current !== null || admission.isPending) return
+      intent.current = ++intentCount.current
+      admission.mutate({ replay: false })
+    },
+    unlock: {
+      open: prompting, pending: login.isPending,
+      error: login.error instanceof UnlockError ? unlockMessages[login.error.failure] : login.isError ? unlockMessages.failed : null,
+      submit: (passphrase: string) => {
+        const token = intent.current
+        if (token === null || login.isPending) return
+        login.mutate(passphrase, {
+          onSuccess: () => {
+            if (intent.current !== token) return
+            intent.current = null
+            setPrompting(false)
+            admission.mutate({ replay: true })
+          },
+        })
+      },
+      cancel: () => {
+        intent.current = null
+        setPrompting(false)
+        login.reset()
+      },
+    },
   }
 }

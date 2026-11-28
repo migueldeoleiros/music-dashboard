@@ -1,6 +1,7 @@
 import { useQuery } from '@tanstack/react-query'
 import { fetchHealth } from '../../api/client'
 import { useRefresh } from './RefreshControl'
+import { UnlockDialog } from './UnlockDialog'
 
 const stamp = new Intl.DateTimeFormat(undefined, { dateStyle: 'medium', timeStyle: 'short' })
 
@@ -16,7 +17,10 @@ export function SyncStatus() {
   const updated = !label ? 'No import yet' : refresh.enabled
     ? <><button type="button" className="sync-refresh" disabled={refresh.disabled} aria-busy={refresh.disabled} onClick={refresh.refresh}>{label}</button><span className="sr-only" role="status" aria-live="polite">{refresh.feedback}</span></>
     : label
-  return <p className="sync-status" title={`${data.mode === 'fixture' ? 'Synthetic fixture' : 'Live data'} · Sync lag: ${lag}`}>
-    {data.mode === 'fixture' && 'Synthetic · '}{data.status === 'degraded' && 'Sync degraded · '}{updated}
-  </p>
+  return <>
+    <p className="sync-status" title={`${data.mode === 'fixture' ? 'Synthetic fixture' : 'Live data'} · Sync lag: ${lag}`}>
+      {data.mode === 'fixture' && 'Synthetic · '}{data.status === 'degraded' && 'Sync degraded · '}{updated}
+    </p>
+    {refresh.enabled && <UnlockDialog {...refresh.unlock} />}
+  </>
 }

@@ -33,6 +33,9 @@ html:has(.custom-dialog[open]) { overflow: hidden; }
 .custom-dates input { min-width: 0; width: 100%; font-size: 1rem; color: var(--text); }
 .custom-actions { display: flex; justify-content: flex-end; gap: .75rem; }
 .custom-actions button { min-height: var(--tap-size); }
+.unlock-field { display: flex; flex-direction: column; gap: .4rem; }
+.unlock-field label { font-size: .8rem; color: var(--text-muted); }
+.unlock-field input { min-width: 0; width: 100%; font-size: 1rem; color: var(--text); }
 
 
 /* Notices */

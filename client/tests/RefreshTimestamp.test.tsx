@@ -5,7 +5,7 @@ import { SyncStatus } from '../src/components/ui/SyncStatus'
 import { fetchHealth } from '../src/api/client'
 import { fetchRefresh, type RefreshStatus } from '../src/api/refresh'
 
-vi.mock('../src/api/refresh', () => ({ fetchRefresh: vi.fn() }))
+vi.mock('../src/api/refresh', async importActual => ({ ...await importActual<typeof import('../src/api/refresh')>(), fetchRefresh: vi.fn() }))
 vi.mock('../src/api/client', () => ({ fetchHealth: vi.fn() }))
 const health = { status: 'ok', mode: 'live', last_updated: '2026-01-06T00:00:00Z', sync_lag_seconds: 60 }
 const timestamp = { name: /Updated/ }
