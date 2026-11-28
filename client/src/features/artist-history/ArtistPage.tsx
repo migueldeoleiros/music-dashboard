@@ -86,7 +86,9 @@ export function ArtistPage({ artistKey }: { artistKey: string }) {
   const client = useQueryClient()
   const epoch = useDataEpoch()
   const query = useQuery({ queryKey: ['artist-summary', artistKey, metric], queryFn: ({ signal }) => fetchHistoryJson<ArtistSummary>(`${artistApi(artistKey)}?${new URLSearchParams(metricParams(metric))}`, signal), retry: false })
-  const [merging, setMerging] = useState<string | null>(null)
+  const [merging, setMergingState] = useState<string | null>(null)
+  const mergingRef = useRef<string | null>(null)
+  const setMerging = (key: string | null) => { mergingRef.current = key; setMergingState(key) }
   const [merged, setMerged] = useState<string | null>(null)
   const artist = query.data
   const canonicalKey = artist?.key ?? artistKey
@@ -110,7 +112,10 @@ export function ArtistPage({ artistKey }: { artistKey: string }) {
     void client.invalidateQueries({ predicate: item => item.queryKey[0] !== 'refresh' })
     // The dialog may outlive a Back/Forward: only touch this page and URL if we are still on the merged source.
     const onSource = window.location.pathname === artistHref(result.source_key)
+    // Another artist's dialog/notice (reused page instance) must not be closed by this late result.
+    if (mergingRef.current !== null && mergingRef.current !== result.source_key) return
     setMerging(null)
+    if (!onSource && window.location.pathname !== artistHref(result.canonical_key)) return
     if (result.status === 'undone') {
       setMerged('That merge was already undone on the server. Nothing changed.')
       return

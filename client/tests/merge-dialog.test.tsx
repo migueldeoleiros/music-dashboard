@@ -311,3 +311,13 @@ it('works without crypto.randomUUID (insecure origin)', async () => {
   await waitFor(() => expect(onMerged).toHaveBeenCalledOnce())
   expect(posts()[0].body!.idempotency_key).toMatch(/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/)
 })
+
+it('a 2xx with a JSON body of the wrong shape is ambiguous, not a success', async () => {
+  commits = [() => new Response('{}', { status: 201 }), () => respond('commit_replay')]
+  await toConfirm()
+  click()
+  await screen.findByText('Could not confirm the result.')
+  expect(onMerged).not.toHaveBeenCalled()
+  fireEvent.click(screen.getByRole('button', { name: 'Check result' }))
+  await waitFor(() => expect(onMerged).toHaveBeenCalledOnce())
+})

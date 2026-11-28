@@ -42,7 +42,7 @@ export function usePagedFeed<T>(url: string) {
         restart = true
         recovered409 = true
         // Tell siblings and the artist summary right away: the canonical key may have moved.
-        ownBump.current = bumpDataEpoch()
+        if (!controller.signal.aborted) ownBump.current = bumpDataEpoch()
         page = await fetchHistoryJson<FeedPage<T>>(url, controller.signal)
       }
       if (restart) {
@@ -50,7 +50,7 @@ export function usePagedFeed<T>(url: string) {
         if (page.generation !== before.pages[0]?.generation && cursor && !recovered409) {
           page = await fetchHistoryJson<FeedPage<T>>(url, controller.signal)
         }
-        if (!recovered409) ownBump.current = bumpDataEpoch()
+        if (!recovered409 && !controller.signal.aborted) ownBump.current = bumpDataEpoch()
         update({ url, pages: [page], loading: false, error: null, restarted: true })
       } else update({ url, pages: reset ? [page] : [...before.pages, page], loading: false, error: null, restarted: reset ? false : before.restarted })
     } catch (error) {

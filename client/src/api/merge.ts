@@ -77,9 +77,16 @@ export async function commitMerge(p: CommitParams, signal?: AbortSignal): Promis
     throw error
   }
   try {
-    return await response.json() as MergeResult
-  } catch {
-    // Success headers but an unreadable body: the outcome is unknown, so only a same-key check is safe.
-    throw new MergeRequestError(null, null)
-  }
+    const body: unknown = await response.json()
+    if (isMergeResult(body)) return body
+  } catch { /* fall through */ }
+  // Success headers but an unreadable/unexpected body: the outcome is unknown, so only a same-key check is safe.
+  throw new MergeRequestError(null, null)
+}
+
+function isMergeResult(value: unknown): value is MergeResult {
+  if (typeof value !== 'object' || value === null) return false
+  const v = value as Record<string, unknown>
+  return typeof v.source_key === 'string' && typeof v.target_key === 'string' && typeof v.canonical_key === 'string'
+    && typeof v.operation_id === 'number' && typeof v.replayed === 'boolean' && (v.status === 'active' || v.status === 'undone')
 }
