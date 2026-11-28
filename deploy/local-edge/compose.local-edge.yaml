@@ -1,0 +1,26 @@
+# Loopback-only HTTPS edge in front of an existing stack (e.g. md-live). Layered by
+# deploy/local-edge/local-edge.sh over compose.yaml and deploy/compose.editor-auth.yaml.
+# The worker is intentionally not touched by the script (no automatic upstream refresh on deploy).
+services:
+  web:
+    build: {network: host}  # build-time downloads only (this host's bridge DNS is broken)
+  api:
+    build: {network: host}
+  worker:
+    build: {network: host}
+  edge:
+    image: nginx:alpine
+    ports: ["127.0.0.1:${EDGE_PORT:?}:8443"]
+    volumes:
+      - ./deploy/preview/edge.conf:/etc/nginx/conf.d/default.conf:ro
+      - ${EDGE_CERT_DIR:?}:/certs:ro
+    depends_on: [web]
+    restart: unless-stopped
+    networks:
+      default:
+        ipv4_address: 10.213.77.10  # fixed so web trusts exactly this one proxy
+networks:
+  default:
+    ipam:
+      config:
+        - subnet: 10.213.77.0/24
