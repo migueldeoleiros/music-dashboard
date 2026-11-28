@@ -1,16 +1,11 @@
 import type { components } from './schema'
+import { ApiRequestError, errorCode } from './errors'
 
 export type RefreshStatus = components['schemas']['RefreshStatus']
 
 /** Failed manual refresh. `code` is the server's machine-readable error code when one was sent. */
-export class RefreshRequestError extends Error {
-  constructor(message: string, public code: string | null = null) { super(message) }
-  get authRequired() { return this.code === 'auth_required' }
-}
-
-async function errorCode(response: Response): Promise<string | null> {
-  const body: unknown = await response.json().catch(() => null)
-  return typeof body === 'object' && body !== null && 'code' in body && typeof body.code === 'string' ? body.code : null
+export class RefreshRequestError extends ApiRequestError {
+  constructor(message: string, code: string | null = null, status: number | null = null) { super(message, code, status) }
 }
 
 export async function fetchRefresh(method: 'GET' | 'POST' = 'GET', signal?: AbortSignal): Promise<RefreshStatus> {

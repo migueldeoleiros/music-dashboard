@@ -1,6 +1,7 @@
-import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
+import { QueryClient } from '@tanstack/react-query'
 import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
+import { AppProviders } from './support/providers'
 import { SyncStatus } from '../src/components/ui/SyncStatus'
 import { fetchHealth } from '../src/api/client'
 import { fetchRefresh, type RefreshStatus } from '../src/api/refresh'
@@ -18,7 +19,7 @@ beforeEach(() => {
   vi.mocked(fetchRefresh).mockReset().mockResolvedValue(base)
 })
 afterEach(() => { cleanup(); client.clear(); vi.restoreAllMocks() })
-function show() { render(<QueryClientProvider client={client}><SyncStatus /></QueryClientProvider>) }
+function show() { render(<AppProviders client={client}><SyncStatus /></AppProviders>) }
 it('keeps a plain timestamp when refresh is disabled', async () => {
   vi.mocked(fetchRefresh).mockResolvedValue({ ...base, enabled: false })
   show()

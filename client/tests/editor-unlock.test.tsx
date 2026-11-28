@@ -1,6 +1,7 @@
-import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
+import { QueryClient } from '@tanstack/react-query'
 import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
+import { AppProviders } from './support/providers'
 import { SyncStatus } from '../src/components/ui/SyncStatus'
 import { fetchHealth } from '../src/api/client'
 import { UnlockError, unlockEditor } from '../src/api/editor'
@@ -29,7 +30,7 @@ beforeEach(() => {
   vi.mocked(fetchRefresh).mockReset().mockImplementation(async method => method === 'POST' ? (nextPost.shift() ?? (async () => base))() : base)
 })
 afterEach(() => { cleanup(); client.clear() })
-function show() { render(<QueryClientProvider client={client}><SyncStatus /></QueryClientProvider>) }
+function show() { render(<AppProviders client={client}><SyncStatus /></AppProviders>) }
 async function openPrompt() {
   show()
   fireEvent.click(await refreshButton())
@@ -37,7 +38,7 @@ async function openPrompt() {
 }
 function enter(passphrase: string) {
   fireEvent.change(screen.getByLabelText('Passphrase'), { target: { value: passphrase } })
-  fireEvent.click(screen.getByRole('button', { name: /Unlock and refresh/ }))
+  fireEvent.click(screen.getByRole('button', { name: /Unlock and continue/ }))
 }
 
 it('shows the control and no dialog to a locked visitor until a protected action is rejected', async () => {

@@ -7,3 +7,9 @@ export function navigate(href: string): void {
   window.history.pushState(null, '', href)
   window.dispatchEvent(new PopStateEvent('popstate'))
 }
+
+/** Replace the current entry (no new history item) and let the router pick the change up. */
+export function replaceRoute(href: string): void {
+  window.history.replaceState(null, '', href)
+  window.dispatchEvent(new PopStateEvent('popstate'))
+}

@@ -1,6 +1,7 @@
-import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
+import { QueryClient } from '@tanstack/react-query'
 import { cleanup, render, screen } from '@testing-library/react'
 import { afterEach, expect, it, vi } from 'vitest'
+import { AppProviders } from './support/providers'
 import { SyncStatus } from '../src/components/ui/SyncStatus'
 import { mockChart } from './support/mock'
 
@@ -10,7 +11,7 @@ function showStatus(status: 'ok' | 'degraded', lag: number | null, updated: stri
   const coverage = mockChart('/api/heatmap', { from: '2026-01-05', to: '2026-01-05', tz: 'UTC' }).coverage
   vi.stubGlobal('fetch', vi.fn(async () => new Response(JSON.stringify({ status, mode: 'live', coverage, generation: 1, last_updated: updated, sync_lag_seconds: lag }))))
   client = new QueryClient({ defaultOptions: { queries: { retry: false, gcTime: 0 } } })
-  render(<QueryClientProvider client={client}><SyncStatus /></QueryClientProvider>)
+  render(<AppProviders client={client}><SyncStatus /></AppProviders>)
 }
 it('shows no import without inventing a time; lag stays in the title', async () => {
   showStatus('degraded', null, null)
