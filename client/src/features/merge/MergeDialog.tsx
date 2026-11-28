@@ -11,6 +11,16 @@ import { IdentityDetails } from './IdentityDetails'
 import { useDebounced, useLoad } from './useLoad'
 
 export const SEARCH_DEBOUNCE_MS = 300
+
+// randomUUID needs a secure context; getRandomValues does not.
+function newIdempotencyKey(): string {
+  if (typeof crypto.randomUUID === 'function') return crypto.randomUUID()
+  const bytes = crypto.getRandomValues(new Uint8Array(16))
+  bytes[6] = (bytes[6] & 0x0f) | 0x40
+  bytes[8] = (bytes[8] & 0x3f) | 0x80
+  const hex = Array.from(bytes, byte => byte.toString(16).padStart(2, '0')).join('')
+  return `${hex.slice(0, 8)}-${hex.slice(8, 12)}-${hex.slice(12, 16)}-${hex.slice(16, 20)}-${hex.slice(20)}`
+}
 const MIN_QUERY = 2
 
 type Entity = { key: string; label: string }
@@ -45,6 +55,7 @@ export function MergeDialog({ source, onClose, onMerged }: Props) {
   const id = useId()
   const dialog = useRef<HTMLDialogElement>(null)
   const alive = useRef(false)
+  const refocus = useRef(false)
   const [opener] = useState(() => document.activeElement instanceof HTMLElement ? document.activeElement : null)
   const [step, setStep] = useState<Step>({ name: 'search' })
   const [busy, setBusy] = useState<Busy>(null)
@@ -67,6 +78,13 @@ export function MergeDialog({ source, onClose, onMerged }: Props) {
       queueMicrotask(() => { if (opener?.isConnected) opener.focus() })
     }
   }, [opener])
+
+  // After the stacked unlock prompt closes, put focus on the primary action once it is enabled again.
+  useEffect(() => {
+    if (!refocus.current || busy !== null) return
+    const primary = dialog.current?.querySelector<HTMLElement>('[data-primary]')
+    if (primary) { refocus.current = false; primary.focus() }
+  })
 
   const term = useDebounced(query.trim(), SEARCH_DEBOUNCE_MS)
   const searching = step.name === 'search' && term.length >= MIN_QUERY
@@ -102,6 +120,7 @@ export function MergeDialog({ source, onClose, onMerged }: Props) {
   // re-previews and waits for a fresh click; "Check result" waits for another click on the same frozen body.
   const reauth = async (recheck: boolean) => {
     setBusy('unlocking')
+    refocus.current = true
     let result: 'unlocked' | 'cancelled' = 'cancelled'
     try { result = await requestUnlock() } catch (error) {
       if (alive.current && error instanceof UnlockBusy) setNotice('Another unlock prompt is already open.')
@@ -127,7 +146,7 @@ export function MergeDialog({ source, onClose, onMerged }: Props) {
   }
 
   const confirm = (data: MergePreview, target: Entity) => void submit({
-    preview: data, sourceKey: source.key, targetKey: target.key, idempotencyKey: crypto.randomUUID(),
+    preview: data, sourceKey: source.key, targetKey: target.key, idempotencyKey: newIdempotencyKey(),
     displayNameFrom: nameFrom, displayImageFrom: imageFrom,
   }, false, target)
 
@@ -194,7 +213,7 @@ function ConfirmStep({ id, step, preview, busy, nameFrom, imageFrom, setNameFrom
   const actions = <div className="custom-actions">
     <button type="button" onClick={back} disabled={working}>Back</button>
     <button type="button" onClick={close} disabled={busy === 'submitting'}>Cancel</button>
-    {data && <button type="button" className="primary" disabled={working} aria-busy={working} aria-describedby={`${id}-summary`} onClick={() => confirm(data, step.target)}>{busy === 'submitting' ? 'Merging…' : 'Merge'}</button>}
+    {data && <button type="button" className="primary" data-primary disabled={working} aria-busy={working} aria-describedby={`${id}-summary`} onClick={() => confirm(data, step.target)}>{busy === 'submitting' ? 'Merging…' : 'Merge'}</button>}
   </div>
   if (!data) {
     return <>
@@ -248,7 +267,7 @@ function Unconfirmed({ busy, check, close }: { busy: Busy; check: () => void; cl
     <p role="status"><strong>Could not confirm the result.</strong> The merge may or may not have been applied. Checking re-sends the identical request, which can never apply it twice.</p>
     <div className="custom-actions">
       <button type="button" onClick={close} disabled={busy === 'submitting'}>Close</button>
-      <button type="button" className="primary" disabled={busy !== null} aria-busy={busy !== null} onClick={check}>{busy === 'submitting' ? 'Checking…' : 'Check result'}</button>
+      <button type="button" className="primary" data-primary disabled={busy !== null} aria-busy={busy !== null} onClick={check}>{busy === 'submitting' ? 'Checking…' : 'Check result'}</button>
     </div>
   </>
 }

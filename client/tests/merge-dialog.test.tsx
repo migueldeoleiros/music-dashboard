@@ -293,3 +293,21 @@ it('stale_preview resets display choices to the defaults', async () => {
   await screen.findByRole('button', { name: 'Merge' })
   expect((within(screen.getByRole('group', { name: 'Show name from' })).getByRole('radio', { name: /Target/ }) as HTMLInputElement).checked).toBe(true)
 })
+
+it('after cancelling the stacked unlock prompt, focus lands on the enabled Merge button', async () => {
+  commits = [() => respond('error_auth_required')]
+  await toConfirm()
+  click()
+  await screen.findByRole('dialog', { name: 'Editor passphrase' })
+  fireEvent.click(within(screen.getByRole('dialog', { name: 'Editor passphrase' })).getByRole('button', { name: 'Cancel' }))
+  await waitFor(() => expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Merge' })))
+})
+
+it('works without crypto.randomUUID (insecure origin)', async () => {
+  const real = globalThis.crypto
+  vi.stubGlobal('crypto', { getRandomValues: (array: Uint8Array) => real.getRandomValues(array) })
+  await toConfirm()
+  click()
+  await waitFor(() => expect(onMerged).toHaveBeenCalledOnce())
+  expect(posts()[0].body!.idempotency_key).toMatch(/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/)
+})

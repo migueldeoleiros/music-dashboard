@@ -31,7 +31,7 @@
 .merge-sides h3 { margin: 0; font-size: .8rem; color: var(--text-muted); font-weight: 600; }
 .merge-choice { display: flex; flex-direction: column; gap: .4rem; margin: 0; padding: .5rem .75rem; border: 1px solid var(--border); border-radius: var(--radius-sm); min-width: 0; }
 .merge-choice label { display: flex; align-items: center; gap: .6rem; min-height: var(--tap-size); font-size: .9rem; overflow-wrap: anywhere; }
-.merge-choice input { min-height: 0; flex: none; }
+.merge-choice input { min-height: 0; width: auto; flex: none; }
 .merge-choice label > span { display: flex; align-items: center; gap: .6rem; min-width: 0; }
 .merge-no-image { color: var(--text-muted); font-style: italic; }
 @media (max-width: 640px) { .merge-sides { grid-template-columns: 1fr; } .artist-profile { padding-right: calc(var(--tap-size) + .25rem); } }
