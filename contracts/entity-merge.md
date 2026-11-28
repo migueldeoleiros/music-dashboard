@@ -25,8 +25,8 @@ selection of listens by artist key, or emission of artist keys/labels/links. "Ra
 | S3 | Genres via artist entity votes | `candidates` priority 3 (:~125), `genre_votes` | `entity_genres` by `artist_mbid` | use group metadata MBID (§2.6) for priority-3 candidates; priority 1/2 unchanged |
 | S4 | Countries (`/api/countries`) | `country_credits` (:142), `country_values` (:146) | MBID -> `artist_countries` | country of group metadata MBID; 1/N across distinct canonical credits |
 | S5 | Country artists panel | `COUNTRY_ARTISTS` (:361), `statistics.py` route `country_artists` | `key = mbid`, label min | key/label canonical; one row per group; listens sum members; sums per country still equal `/api/countries` |
-| S6 | Album ranking credit-independent grouping | `album_history` (:149), `canonical_albums`, `kid_map` (:186), `ALBUM_RANKING` (:264) | automatic grouping by raw (artist name, album) text | **unchanged** (Phase 3 owns album/song identity). Raw names stay inputs. Known limit L1 below |
-| S7 | Track ranking | `track_values`, `TRACK_RANKING` (:308) | recording MBID or `name:[artist fold,title fold]` | unchanged keys (L1) |
+| S6 | Album ranking credit-independent grouping | `album_history` (:149), `canonical_albums`, `kid_map` (:186), `ALBUM_RANKING` (:264) | automatic grouping by raw (artist name, album) text | **changed by §12.2**: artist element of the grouping resolves through the effective canonical artist (exact-normalized title + canonical artist only); raw names stay inputs; stored ids unchanged but emitted album ranking ids/keys may change for grouped artists (§12.2, §12.5) |
+| S7 | Track ranking | `track_values`, `TRACK_RANKING` (:308) | recording MBID or `name:[artist fold,title fold]` | id-less keys of grouped artists use the 3-element key form (§12.2); ungrouped keys unchanged |
 | S8 | Response cache | `ResponseCache` (:434), `query()` key tuple (:~560) incl. `generation` | generation = ingestion+enrichment | generation becomes ingestion+enrichment+identity (§3.5) so entries never serve a pre-merge graph |
 | S9 | Snapshot/generation read | `_snapshot` (:489) | one REPEATABLE READ tx; generation row first | unchanged shape; effective-map joins must be in the same tx (rule R-SNAP) |
 | S10 | Artist selection ("filter") for subviews | `artist_queries.py` `MATCH` (:21), `SCOPED` (:49), `params` (:52) | select listens by MBID or by folded name (`candidate_names` scans distinct names) | select listens whose credit key **or any member key of the group** equals the requested group; requested key first resolved to canonical root |
@@ -66,9 +66,8 @@ keys; client compares exact strings only).
 Rule R-SNAP: every reader above reads generation, effective map and listens in ONE REPEATABLE READ
 snapshot; no reader may cache or join the map outside that transaction.
 
-Known limit L1 (accepted, tracked for R5): id-less album/track ranking keys embed the **raw** artist
-fold (`name:[artist fold, title fold]`); id-less items of two merged names stay separate rows on the
-artist page. MBID-keyed items combine naturally. Album/track keys are not rewritten in Phase 2.
+~~Known limit L1~~ **Superseded by §12.2** (user decision): id-less album/track keys of merged artists
+resolve through the canonical artist in Phase 2.
 
 ---------------------------------------------------------------------------------------------------
 ## 2. Shared identity model
@@ -131,6 +130,8 @@ entity_merge_ops               -- durable directed operation records; append-onl
   created_at       timestamptz NOT NULL DEFAULT now()
   created_via      text NOT NULL CHECK (created_via IN ('editor','host'))
   undone_at        timestamptz, undone_reason text CHECK (length(undone_reason) <= 200)
+  display_name_from  text NOT NULL DEFAULT 'target' CHECK (display_name_from  IN ('source','target'))   -- §12.3
+  display_image_from text NOT NULL DEFAULT 'target' CHECK (display_image_from IN ('source','target'))
   version_at_create bigint NOT NULL       -- identity_generation after this op
   scope            jsonb NOT NULL DEFAULT '{}'   -- reserved for Phase 3 (override/separation links)
   UNIQUE INDEX ux_merge_active_source ON (entity_type, source_key) WHERE status='active'
@@ -232,7 +233,8 @@ Errors: 400, 404, 409 (`cycle`, `source_not_canonical`, `target_not_canonical`, 
 
 ### 4.3 Commit — `POST /api/merges/artists` (protected)
 Body (≤4096 bytes, `application/json`, extra fields rejected):
-`{ "source_key", "target_key", "preview_token", "mapping_version", "idempotency_key": uuid }`.
+`{ "source_key", "target_key", "preview_token", "mapping_version", "idempotency_key": uuid,
+"display_name_from"?: "source"|"target" (default "target"), "display_image_from"?: "source"|"target" (default "target") }` (§12.3).
 Guard order (reuses Phase 1 unchanged): `guard_manual_write(request)` = `unavailable` (503
 `editor_auth_unavailable`) → `origin_rejected` (403 `origin_rejected`) → session cookie
 (401 `auth_required`) → **only then** read body → engine acquire → transaction `SET TRANSACTION READ
@@ -415,7 +417,9 @@ export type MergeErrorCode = 'invalid_request'|'auth_required'|'origin_rejected'
   |'source_not_canonical'|'target_not_canonical'|'group_too_large'|'idempotency_conflict'|'editor_auth_unavailable'|'unavailable'|'busy'
 searchMergeCandidates(sourceKey, q, signal): Promise<{items: MergeIdentity[]; truncated: boolean; mapping_version: string}>
 previewMerge(sourceKey, targetKey, signal): Promise<MergePreview>
-commitMerge(p: {preview: MergePreview; sourceKey; targetKey; idempotencyKey}): Promise<MergeResult>  // throws AuthRequiredError on 401 auth_required
+// §12.3 deltas: MergeIdentity.image_url: string|null; MergePreview.display_defaults; MergeResult.display_name_from/display_image_from/display_name_key/display_image_key;
+// candidates also return search_mode ('fuzzy'|'prefix') and items.match (§12.1)
+commitMerge(p: {preview: MergePreview; sourceKey; targetKey; idempotencyKey; displayNameFrom?: 'source'|'target'; displayImageFrom?: 'source'|'target'}): Promise<MergeResult>  // throws AuthRequiredError on 401 auth_required
 ```
 Fetch options as `api/editor.ts`: `credentials:'same-origin'`, `cache:'no-store'`; POST never retried
 by the client library; query keys `['merge-candidates', …]`, `['merge-preview', …]` are not cached
@@ -454,13 +458,13 @@ R4 (no server dependency) so merge dialogs build on it. Integration (M3) → ind
 of Phase 2 (old links, host undo, local HTTPS, migration recovery) before merge to main.
 
 ---------------------------------------------------------------------------------------------------
-## 10. Open questions (need user decision; defaults chosen)
+## 10. Open questions — ALL RESOLVED (user decisions: Q1 definer fn accepted; Q2 global version; Q3/Q4 changed, §12; Q5 copy accepted; Q6 tolerated; Q7 accepted; Q8 accepted). Original text kept for history.
 - Q1: definer function on `music_api` (default) vs dedicated `music_editor` DB role (needs one-off role
   bootstrap on existing volumes).
 - Q2: global `mapping_version` (default; any merge stales every open preview — fine for a single
   editor) vs per-group version.
-- Q3 (resolved in §11.7): whole-name prefix + word-prefix only; no trigram/substring.
-- Q4: accept limit L1 (id-less album/track rows of merged names not combined until R5).
+- Q3 CHANGED by user → §12.1 (fuzzy/substring via pg_trgm, generic, degrade path).
+- Q4 CHANGED by user → §12.2 (id-less rows resolve through canonical artist; R5 ownership listed).
 - Q5: unlock button copy change "Unlock and refresh" → "Unlock and continue" (needed for one generic prompt).
 
 ---------------------------------------------------------------------------------------------------
@@ -589,3 +593,225 @@ lifecycle when enrichment changes a recording key or album `kid`; component-leve
 semantics; exact override scope when a bridge appears or an override is undone. In §7.3 the sentence
 "rejected/ignored" applies to automatic unions; manual unions over a cannot-link are allowed only via the
 acknowledged-override path. R4 must not depend on §7.
+
+---------------------------------------------------------------------------------------------------
+## 12. Amendments from user decisions (round 2) — normative, overrides §§1–11
+
+### 12.1 Generic, fuzzy/substring identity search (replaces §11.7 matching)
+**Generic core.** `application/identity_search.py`: `IdentitySearch.search(entity_type, q, limit<=20,
+exclude_group=None) -> SearchResult{items, truncated, mode}` over a generic
+`entity_identity_index(entity_type, key, kind, mbid, fold, label, labels[<=5], listens, first_year,
+last_year, PRIMARY KEY (entity_type,key))` (renamed from `artist_identity_index`; only `artist` rows in
+R3; song/album rows are R5). The merge candidate endpoint is one caller; a future UI search reuses the
+service. `entity_identity_words` is dropped.
+**Matching/ranking** over `fold` (query folded with the shared FOLD rule, 2–100 chars): rank classes
+`exact` > `prefix` > `word_prefix` > `substring` (≥3 chars) > `fuzzy` (`similarity(fold,q) >= 0.3`,
+q ≥3 chars, `SET LOCAL pg_trgm.similarity_threshold`) ; within a class: similarity desc, listens desc, key
+asc (total order, deterministic). Collapse to group roots after ranking (best-ranked member gives
+`matched_alias`, `match`), top-K after collapse; candidate fetch cap 200 pre-collapse; `truncated` as
+§11.7. 2-char queries: `exact|prefix|word_prefix` only.
+**Index/extension.** GIN `(fold gin_trgm_ops)` + btree `(entity_type, fold text_pattern_ops)`.
+Availability evidence (checked on `postgres:17.7-alpine`, the compose image): `pg_trgm` 1.6 is
+available, `trusted = true`, and a NOSUPERUSER database owner (the `music_writer` model of
+`deploy/init-db.sh`) can `CREATE EXTENSION` into `public`; `music_api` may use its operators/functions
+via `USAGE` on `public` (no grants needed). Migration `0010` runs
+`DO $$ BEGIN CREATE EXTENSION IF NOT EXISTS pg_trgm; EXCEPTION WHEN insufficient_privilege OR
+undefined_file OR feature_not_supported THEN RAISE NOTICE '…'; END $$;` and creates the trigram index
+only if the extension exists (second guarded DO); it never fails the migration for a missing extension.
+**Degrade.** API computes `search_mode` per request in the same snapshot
+(`pg_extension` row + `pg_index.indisvalid` of the trgm index; cached ≤60 s): `fuzzy` (full) or
+`prefix` (no extension/index: exact/prefix/word-prefix via the btree plus bounded substring scan only
+while `entity_identity_index` ≤200k rows, else prefix only). Response carries `search_mode`; items carry
+`match: 'exact'|'prefix'|'word_prefix'|'substring'|'fuzzy'`. Host tool `enable-search` retries
+extension+index creation (online `CREATE INDEX CONCURRENTLY`) and `verify` reports the mode. Existing
+volumes upgrade via normal migration as `music_writer`; index backfill is batched, outside the
+migration's long transaction, resumable (`backfill-index`), and `search_mode` stays `prefix` until done.
+**Tests/plan gates:** per-class ranking order, ties, unicode/casefold, 2/3-char thresholds, collapse
+after rank, truncation at cap, exclusion of the source group, `similarity` cutoff determinism; with and
+without the extension (CI runs both); EXPLAIN on ≥50k identities: index (bitmap) scans for
+`LIKE '%q%'`/`%`, no seq scan of `listens`/`listen_artists`, p95 < 80 ms top-20; backfill on a seeded
+volume under write load.
+
+### 12.2 Id-less album/track rows follow the canonical artist (replaces L1)
+Scope: only artist *identity inside keys*. Titles stay exact-normalized (NFKC/trim/casefold); title-only
+or fuzzy title matching never merges anything.
+**Artist reference per item** `aref(listen)`: let `P` = the listen's primary credit key
+(`listen_artists` position 0: `mbid` else `name:`+fold; for credit-less listens `name:`+fold of
+`listens.artist_name`). If `P` is in `entity_effective_map` → `aref = ('g', canonical_key)`; else if
+`name:`+fold(`listens.artist_name`) is in the map → `('g', its canonical_key)`; else
+`('f', fold(raw artist string))` exactly as today. `aref` is **always a typed pair, never a concatenated
+string** (a fold equal to a canonical key must not collide).
+**Keys.** Ungrouped id-less keys are unchanged (`name:[artist fold, title fold]`), so output with an empty
+map is byte-identical. A grouped id-less key is the **3-element** JSON array
+`name:["", <title fold>, <canonical_key>]` (distinct from any 2-element key by shape). All parsers
+(`_name_pair`, `_primary_artist_key`, `name_credit_sets`, `song_keys`/`_name_key`) accept both shapes; for the
+3-element shape the artist is `canonical_key`. Undo/repair deletes map rows, so every key reverts on the
+next read (nothing is stored in keys); test: before-merge, merged and after-undo outputs are
+byte-identical to the pre-merge output on artist rankings, dashboard rankings, history/recent credits.
+**Existing automatic album rule (`canonical_albums`, `kid_map`, `album_history`, S6).** Kept as the
+default; its artist coordinate changes from raw artist fold to `aref` (grouped by the pair
+`(aref_kind, aref_value, album fold)`). Consequences, all deterministic: (a) ids whose (aref, album)
+agree collapse to ONE canonical id (most plays across the group, tie by smallest id, as today); so two
+members' same-title albums with different release-group ids now rank as one album inside the merged
+artist; (b) id-less listens of members attach to that canonical id when it exists (`c`/`c2` joins use
+`aref`), else get the 3-element key; (c) plays used for the tie-break are summed over the group.
+Rows ordered `listens DESC, key ASC` as before; label recovery (`ALBUM_RANKING`/`TRACK_RANKING`) is
+unchanged and keyed by the new ranking key. Tracks: only id-less keys change (recording MBIDs never
+merge by artist).
+**Artwork for grouped id-less keys:** try `artwork_name` for the 3-element key, then the 2-element keys of
+group members that are `name:` identities (root first, then `op_id` ascending) + the same title fold;
+display-only.
+**Performance:** `album_history` already scans all history; the map join must be on the small map only;
+plan gate (§6) extended: `rankings/albums` empty map ≤ +5 % vs baseline; 500-member group measured.
+**What R5 still owns:** song/album manual merges and their menus/dialog; action-key eligibility; host
+separations and cannot-link constraints; precedence separation > manual > automatic including blocking
+the automatic collapse in (a) (artist-merge-induced groupings are classified **automatic-derived**, never
+manual, so an R5 separation can veto them); override scope/undo for song/album records; enrichment
+changing a recording key or `kid`; album/song-level display identity; any matching beyond exact title
++ canonical artist; MBID-bearing albums with different titles.
+**Tests:** id-less album/track of member X and root R same title → one row (both directions, name→mbid,
+mbid→name, chain, 500 cap); same title different unrelated artist never merges; title differing
+(case/whitespace/NFKC) merges, otherwise not; no title-only merge; kid tie-break determinism with equal
+plays; `canonical_albums` byte-parity when map empty; undo restores; minutes mode; recent/history
+`song_keys` parity with ranking keys.
+
+### 12.3 Display identity chosen at merge time (independent of canonical key)
+User picks which side supplies the **displayed name** and the **displayed image**; the canonical key/URL
+is always the target. Fields: `display_name_from`, `display_image_from` ∈ `source|target`, default
+`target`, per op.
+**Storage.** Columns on `entity_merge_ops` (§3.1). `entity_effective_map` gains `display_name_key text`,
+`display_image_key text` (member keys) beside `canonical_label` (= label of `display_name_key`'s
+identity, stored at rebuild from `entity_identity_index.label`).
+**Effective holder per group (deterministic, recomputed from active ops only):** for each node `t`,
+`H(t)=t`; apply active ops targeting `t` in `op_id` ascending: if the op's `display_X_from='source'` then
+`H_X(t)=H_X(source)` else unchanged (latest explicit choice wins; ops targeting a source precede that
+source's own op, so recursion is well-founded). Root's `H_name`/`H_image` populate the map columns for
+every member. Undo recomputes from remaining active ops (restores the previous display). Rebuild/repair
+use the same function; labels refresh on every recompute (documented drift otherwise).
+**Reads.** All canonical labels = `canonical_label`. Images: `resolve_artwork` order = `display_image_key`
+own artwork → then fallback chain root → members by `op_id` ascending (Q8) → existing
+`artist_cover_fallbacks`. Affects `ArtistSummary.image_url`, artist ranking/country-artist items, and
+song cover fallback. Keys, URLs, ordering never depend on display choice.
+**Preview.** `MergeIdentity` gains `image_url: string|null`; `MergePreview` gains
+`display_defaults: {name_from:'target', image_from:'target'}` (informational; choice is a commit
+parameter, **not** bound into `preview_token`).
+**Commit.** Body fields per §4.3; invalid enum → 400; the §11.1 idempotency digest becomes
+`sha256("v2\0artist\0" + len:source + len:target + name_from + "\0" + image_from)` (replay with
+different display choices → 409 `idempotency_conflict`); response/`MergeResult` add
+`display_name_from`, `display_image_from` and `display_name_key`, `display_image_key`.
+**Dialog (R4).** Confirm step has two fieldset radio groups: "Show name from" and "Show image from",
+each with Target (default) / Source, each option showing the candidate's actual name or image (from the
+preview identities); an option whose identity has no image is shown as "No image" (selectable; fallback
+chain applies). Defaults reset on every new preview; choices survive re-auth re-preview (§4.4) because
+they are user input; the explicit confirm click still sends them.
+**Tests:** default target/target; each of the 4 combinations; source image when target has none and the
+reverse; chain A→B(name from A)→C(target) and A→B→C(name from source); other ops' choices
+unaffected; undo of the middle/last op restores prior display deterministically; replay mismatch;
+DTO parity in summary, rankings, country panel, credits, history; canonical keys/URLs unchanged
+across all choices; dialog keyboard/focus and accessible names.
+
+### 12.4 Frozen interface list (final; as amended by §12.5; changes need a contract amendment)
+HTTP: `GET /api/merges/artists/candidates` (§4.1,§12.1), `GET /api/merges/artists/preview` (§4.2,§11.3,
+§12.3), `POST /api/merges/artists` (§4.3,§11.1,§12.3); error codes §4.3; no undo route.
+DTOs (`schemas/merge.py`, `extra=forbid`): `MergeIdentity`, `MergePreview`, `MergeResult`, candidates
+`{items, truncated, search_mode, mapping_version}`; additive: `ArtistSummary.resolved_from`,
+`artist_key`+`resolved_from` on ranking/heatmap/recent pages (§11.6), generation string `i:e:m` (§3.5).
+Keys: 2-element and 3-element id-less `name:` forms (§12.2), `aref` pair rule.
+SQL: tables `entity_merge_ops`, `entity_effective_map`, `entity_identity_index`, column
+`data_generation.identity_generation`; functions `entity_merge_commit(p_source text, p_target text,
+p_idem uuid, p_expected_version bigint, p_token_ok boolean, p_name_from text, p_image_from text)`,
+`entity_merge_undo(op_id, reason)`, `entity_effective_rebuild(type)`; grants per §5/§11.8.
+Host tool `artist_merge_tool {list|undo|verify|rebuild-effective|enable-search|backfill-index}`.
+Client: `useEditorAuth()` → `{requestUnlock, withEditorAuth}`, `AuthRequiredError`, `UnlockCancelled`,
+`UnlockBusy` (§8.1,§11.9); `api/merge.ts` (`searchMergeCandidates`, `previewMerge`, `commitMerge` with
+`displayNameFrom`/`displayImageFrom`); `replaceRoute`, `bumpDataEpoch/useDataEpoch`; copy
+"Unlock and continue". Fixtures dir `contracts/fixtures/entity-merge/*.json` (M0, incl. 3-element keys
+and display-choice variants).
+
+### 12.5 Delta-review corrections (normative; overrides §12.1–12.4 where they conflict)
+
+**12.5.1 `aref` precedence (replaces the §12.2 rule).** One vote per (listen, coordinate), de-duplicated
+per (listen, aref, album fold) before pooling. Legacy dual coordinates stay: coordinate A = raw listen
+artist string, coordinate B = primary credit (`listen_artists` position 0), exactly as
+`statistics_queries.py:149-214` uses them. An artist reference is **grouped** only through the
+coordinate's own identity: B → its key `P` (mbid, else `name:`+fold) if `P` is in the map, giving
+`('g', canonical_key)`; A → `name:`+fold(raw string) if that key is in the map **and the listen has no
+usable primary identity** (no `listen_artists` rows, or position-0 fold empty). A usable primary identity
+that is NOT in the map (unmapped MBID, unrelated name) is never overridden by the raw string: the
+coordinate stays `('f', fold)`. Composite raw strings ("A feat. B") are only ever matched as a literal
+name key. Everything else is `('f', fold)` as today ⇒ ungrouped listens use the unchanged legacy
+computation (empty-map parity per endpoint). Fixtures required: conflicting mapped roots, unmapped
+primary MBID with raw string in a group, composite raw names, credit-less listens.
+
+**12.5.2 Scoped remapping (no global propagation).** The legacy `kid_map` stays as is for every listen not in
+a grouped bucket. Grouped buckets use a second tier keyed by `(agrp, album fold)` (agrp = canonical
+key): canonical id = most plays pooled over the group (one vote per listen per bucket), ties by
+smallest id; it applies only to listens whose OWN coordinate resolves to that grouped bucket. A `kid`
+reused under an unrelated artist or different title keeps its legacy mapping. Tests: reused kid across
+buckets, winner changes when counts are pooled, double-alias listen counted once.
+
+**12.5.3 One key codec and one projection.** `identity_keys.py` (R3) is the only place that encodes/
+decodes `NameKey = Pair(artist_fold, title_fold) | Grouped(canonical_key, title_fold)` (2-/3-element
+JSON); callers never string-parse keys. A shared snapshot-local SQL fragment `ranking_key_projection`
+produces the ranking key per listen (including `kid_map`/grouped tier and blank-title rules) and is used by
+dashboard rankings, artist rankings and by credit lookup for **grouped** keys (membership = listens whose
+projected key equals the requested key, so id-less listens that attached to an id are excluded).
+Legacy 2-element/MBID credit lookup keeps today's logic. **Intentional endpoint differences (frozen):**
+history/recent artwork keys (`song_keys`/`_name_key`) keep their documented "no canonical-album merge"
+behavior and blank-title → no key; they only gain the Grouped form when the artist is grouped and there
+is no id. Parity is checked per endpoint against its **own** pre-merge baseline, comparing responses
+with `generation`/`mapping_version` fields normalized (they advance); not literal byte equality.
+
+**12.5.4 Artwork fallback for grouped id-less keys.** Candidate legacy keys are derived from the
+contributing listens, not from group members: distinct 2-element keys
+`name:[fold(raw artist string), title fold]` of listens projecting to the grouped key (≤50, ordered by
+plays desc then key), tried in that order against `artwork_name`; then the §11.5/§12.3 chain.
+
+**12.5.5 Search (replaces §12.1 storage/degrade details).** Restore `entity_identity_words(entity_type,
+word text_pattern_ops, key)` (btree) as the always-on token path: exact, prefix and word-prefix never
+depend on `pg_trgm`. `pg_trgm` adds only `substring` and `fuzzy`. Mode `prefix` therefore means exactly
+exact/prefix/word_prefix (no substring scan in degraded mode; the ≤200k scan is removed). Degraded
+tie-break: class, listens desc, key. SQL excludes the source group **before** any cap; per root at most 3
+alias rows enter the cap (`row_number() OVER (PARTITION BY root)`), cap 200 rows; an underfilled top-K
+with `truncated=true` is acceptable. Plan gate runs the real combined query as `music_api` with common 2-
+and 3-char terms and an alias-heavy group, in both modes.
+
+**12.5.6 Readiness protocol.** Singleton `entity_search_state(entity_type PK, index_ready bool,
+trgm_ready bool, backfill_cursor text, updated_at)` (`music_api` SELECT). Migration `0010` creates tables
+and the btree/words indexes, attempts the guarded `CREATE EXTENSION`, and does **not** build the GIN index
+(no long lock in the migration). Dual-write: from `0010` on, sync/rebuild upsert index+words inline
+(idempotent). `backfill-index` runs keyset batches, each its own transaction, resumable via
+`backfill_cursor`; it only sets `index_ready=true` after `verify` (counts + parity with the key domain)
+passes. `enable-search` drops an invalid leftover index (`NOT indisvalid`), runs `CREATE INDEX
+CONCURRENTLY`, checks extension schema is searchable, `has_table_privilege('music_api', index table,
+'SELECT')`, then sets `trgm_ready`. Per request the API reads the state row in its snapshot (no cache):
+mode `fuzzy` iff both ready, `prefix` iff `index_ready` only, else candidates return **503
+`search_unavailable`** (known-not-committed; the artist page itself is unaffected). While `index_ready` is
+false, preview and commit existence checks use a keyed `EXISTS` probe on `listen_artists`/`listens`
+instead of the index. Tests: interrupted backfill, resume, invalid index retry, writes during backfill,
+restored volume (pre-0010 dump), missing extension, privilege check.
+
+**12.5.7 Replay stores holders; canonical request.** `entity_merge_ops` also persists commit-time
+`display_name_key` and `display_image_key` (the resulting holders), returned verbatim on replay,
+independent of later map changes. Omitted display choices are normalized to `target` **before** hashing.
+Digest = sha256 over `"v2"` and fields `artist, source, target, name_from, image_from`, each encoded as
+`<decimal utf8 byte length>:<bytes>` concatenated. **Check result** freezes the entire submitted body
+(keys, token, display choices, idempotency key) in memory and re-POSTs it unchanged; no re-preview.
+A 401 during Check result opens the shared prompt; after unlock the dialog returns to "Could not confirm
+the result" and the user clicks **Check result** again (never auto-submitted). Because replay lookup
+precedes token checks (§11.1), a landed op is returned even with an expired token; if it had not landed
+and the token is stale the server answers 409 `stale_preview` and the dialog moves to a fresh preview with
+a new explicit confirm.
+
+**12.5.8 DTO and display semantics.** Separate DTOs: `MergeCandidate` (key,label,kind,mbid,listens,
+alternate_labels,matched_alias,match,country,genres,sample_albums,first_year,last_year,group_size,
+image_url), `MergeIdentity` (same minus `match`/`matched_alias`; plus `members[<=10]`, `is_canonical`,
+`image_source: 'own'|'fallback'|'none'`), `MergeCandidatesResponse {items, truncated, search_mode:
+'fuzzy'|'prefix', mapping_version}`, `MergePreview`, `MergeResult`. `image_url` shows the identity's
+**effective** image (its group's current image holder, or the fallback) and `image_source` distinguishes
+own artwork from fallback or none. Display semantics: choosing `target` **preserves the target group's
+current holder** (even if an earlier merge selected another member); `source` takes the source group's
+current holder; the §12.3 recursion (`H_X(t)=H_X(source)` only for `source`) is correct under the serialized
+root-only commit invariant, which the repair command asserts; fixtures cover sibling ordering and undo.
+"ids stay as-is" means stored ids; emitted album ranking ids/keys may change (§12.2), and every
+artist-merge-induced regrouping is classified **automatic-derived** so an R5 separation can veto it.
