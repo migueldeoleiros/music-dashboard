@@ -31,7 +31,7 @@ up)
   [[ -d "$state/editor-auth" ]] || install -d -m 700 "$state/editor-auth"
   docker compose build api web
   docker compose up -d --wait db api web edge
-  docker compose restart web >/dev/null
+  docker compose restart web edge >/dev/null  # re-resolve upstream addresses
   echo "https://localhost:$port" ;;
 passphrase) deploy/editor-auth.sh "${2:-setup}" ;;
 down) docker compose stop edge web api ;;  # keeps containers' data; db and volumes untouched
