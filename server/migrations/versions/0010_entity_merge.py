@@ -493,6 +493,17 @@ def upgrade() -> None:
     ):
         run(f"REVOKE ALL ON FUNCTION public.{sig} FROM PUBLIC, music_api")
     run("GRANT EXECUTE ON FUNCTION public.entity_merge_commit(text, text, uuid, bigint, boolean, text, text) TO music_api")
+    # the owner/worker/host tool role (a non-owner in tests) runs everything; the API role only commit
+    for sig in (
+        "md_fold(text)",
+        "entity_effective_compute(text)",
+        "entity_effective_rebuild(text)",
+        "entity_key_live(text, text)",
+        "entity_merge_undo(bigint, text)",
+        "entity_effective_repair(text)",
+        "entity_merge_commit(text, text, uuid, bigint, boolean, text, text)",
+    ):
+        run(f"GRANT EXECUTE ON FUNCTION public.{sig} TO music_writer")
 
     for table in ("entity_merge_ops", "entity_effective_map", "entity_identity_index",
                   "entity_identity_words", "entity_search_state"):

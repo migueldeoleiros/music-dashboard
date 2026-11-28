@@ -1,0 +1,141 @@
+"""SQL layer of the entity merge (migration 0010): commit/undo/replay/errors/map/grants."""
+
+import uuid
+
+import pytest
+from sqlalchemy import create_engine, text
+from sqlalchemy.exc import DBAPIError
+
+from music_dashboard.infrastructure.persistence import identity_index
+
+pytestmark = pytest.mark.integration
+
+A, B, C = (str(uuid.uuid4()) for _ in range(3))
+
+
+def add(c, name, mbid=None, at="2026-01-01T00:00:00Z", n=1):
+    for _ in range(n):
+        lid = c.execute(
+            text("""INSERT INTO listens(user_name,listened_at,recording_msid,track_name,artist_name,release_name)
+                    VALUES ('t',CAST(:at AS timestamptz),CAST(:m AS uuid),'t',:n,'al') RETURNING id"""),
+            {"at": at, "m": str(uuid.uuid4()), "n": name},
+        ).scalar_one()
+        c.execute(text("INSERT INTO listen_artists VALUES (:l,0,:n,CAST(:m AS uuid))"), {"l": lid, "n": name, "m": mbid})
+
+
+@pytest.fixture
+def db(migrated_db):
+    with migrated_db.begin() as c:
+        add(c, "Alpha", A)
+        add(c, "alpha", None)
+        add(c, "Gamma", C)
+        identity_index.recompute_all(c)
+    return migrated_db
+
+
+def commit(c, s, t, idem=None, version=None, ok=True, nf="target", imf="target"):
+    idem = idem or uuid.uuid4()
+    if version is None:
+        version = c.execute(text("SELECT identity_generation FROM data_generation")).scalar_one()
+    return c.execute(
+        text("SELECT * FROM public.entity_merge_commit(:s,:t,:i,:v,:ok,:nf,:imf)"),
+        {"s": s, "t": t, "i": idem, "v": version, "ok": ok, "nf": nf, "imf": imf},
+    ).mappings().one()
+
+
+def err(db, *a, **k):
+    with pytest.raises(DBAPIError) as e:
+        with db.begin() as c:
+            commit(c, *a, **k)
+    return str(e.value.orig).splitlines()[0]
+
+
+def map_rows(db):
+    with db.connect() as c:
+        return {r.member_key: (r.canonical_key, r.canonical_label) for r in c.execute(text("SELECT * FROM entity_effective_map"))}
+
+
+@pytest.mark.parametrize("ready", [True, False])
+def test_commit_undo_replay_and_errors(db, ready):
+    with db.begin() as c:
+        c.execute(text("UPDATE entity_search_state SET index_ready=:r"), {"r": ready})
+    idem = uuid.uuid4()
+    with db.begin() as c:
+        r = commit(c, "name:alpha", A, idem=idem)
+    assert (r["replayed"], r["mapping_version"], r["canonical_key"]) == (False, 1, A)
+    assert map_rows(db)["name:alpha"][0] == A and map_rows(db)[A][0] == A
+    with db.begin() as c:  # replay never bumps, even with stale version
+        r2 = commit(c, "name:alpha", A, idem=idem, version=0)
+    assert r2["replayed"] and r2["operation_id"] == r["operation_id"]
+    assert err(db, "name:alpha", C, idem=idem) == "idempotency_conflict"
+    assert err(db, "name:gamma", A, version=0) == "artist_not_found"
+    assert err(db, C, A, version=0) == "stale_preview"
+    assert err(db, A, "name:alpha") == "cycle"
+    assert err(db, "name:alpha", C) == "source_not_canonical"
+    assert err(db, C, "name:alpha") == "target_not_canonical"
+    assert err(db, C, str(uuid.uuid4())) == "artist_not_found"
+    assert err(db, C, C) == "invalid_request"
+    with db.begin() as c:
+        c.execute(text("SELECT * FROM entity_merge_undo(:o,'x')"), {"o": r["operation_id"]})
+        v = c.execute(text("SELECT identity_generation FROM data_generation")).scalar_one()
+    assert v == 2 and map_rows(db) == {}
+    with db.begin() as c:
+        u = c.execute(text("SELECT * FROM entity_merge_undo(:o,NULL)"), {"o": r["operation_id"]}).one()
+    assert u.changed is False
+    with db.begin() as c:  # replay after undo keeps status undone
+        r3 = commit(c, "name:alpha", A, idem=idem, version=0)
+    assert r3["status"] == "undone" and r3["replayed"]
+
+
+def test_display_holders_and_chain(db):
+    with db.begin() as c:
+        add(c, "Delta", None)
+        identity_index.recompute_all(c)
+    with db.begin() as c:
+        commit(c, "name:alpha", A, nf="source")
+    with db.begin() as c:
+        r = commit(c, C, A, nf="target")  # target preserves current holder name:alpha
+    assert r["display_name_key"] == "name:alpha"
+    m = map_rows(db)
+    assert m[C][0] == A and m[A][1] == "alpha"
+    with db.begin() as c:
+        r = commit(c, "name:delta", A, nf="source", imf="source")
+    assert r["display_name_key"] == "name:delta" and r["display_image_key"] == "name:delta"
+
+
+def test_repair_noop_and_detects_drift(db):
+    with db.begin() as c:
+        commit(c, "name:alpha", A)
+    with db.begin() as c:
+        assert c.execute(text("SELECT changed FROM entity_effective_repair('artist')")).scalar_one() is False
+        c.execute(text("DELETE FROM entity_effective_map WHERE member_key='name:alpha'"))
+    with db.begin() as c:
+        assert c.execute(text("SELECT changed FROM entity_effective_repair('artist')")).scalar_one() is True
+    assert "name:alpha" in map_rows(db)
+
+
+def test_api_role_grants(db, api_url):
+    api = create_engine(api_url)
+    with api.begin() as c:
+        c.execute(text("SET TRANSACTION READ WRITE"))
+        r = commit(c, "name:alpha", A)
+    assert r["canonical_key"] == A
+    denied = [
+        "SELECT * FROM entity_merge_undo(1,'x')",
+        "SELECT * FROM entity_effective_repair('artist')",
+        "SELECT entity_effective_rebuild('artist')",
+        "SELECT entity_key_live('artist','x')",
+        "SELECT * FROM entity_merge_ops",
+        "INSERT INTO entity_effective_map VALUES ('artist','x','y','z',NULL,1,'x','x')",
+        "UPDATE data_generation SET identity_generation = 99",
+    ]
+    for sql in denied:
+        with pytest.raises(DBAPIError) as e:
+            with api.begin() as c:
+                c.execute(text("SET TRANSACTION READ WRITE"))
+                c.execute(text(sql))
+        assert "permission denied" in str(e.value.orig), sql
+    with api.connect() as c:
+        for t in ("entity_effective_map", "entity_identity_index", "entity_identity_words", "entity_search_state"):
+            c.execute(text(f"SELECT 1 FROM {t} LIMIT 1"))
+    api.dispose()
