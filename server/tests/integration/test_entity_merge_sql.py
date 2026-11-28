@@ -196,3 +196,72 @@ def test_index_parity_and_delta(migrated_db):
     assert _index(migrated_db)[A] == 0 and _index(migrated_db)["name:zed"] == 1
     with migrated_db.connect() as c:
         assert c.execute(text("SELECT index_ready FROM entity_search_state")).scalar_one() is True
+
+
+def test_deep_chain_beyond_64_levels_commits_and_resolves_to_one_root(migrated_db):
+    """Chain n0->n1->...->n69: the walk must reach the root (old cap 64 raised graph_invalid)."""
+    names = [f"chain {i:02d}" for i in range(70)]
+    with migrated_db.begin() as c:
+        for n in names:
+            add(c, n)
+        identity_index.recompute_all(c)
+    for source, target in zip(names, names[1:], strict=False):
+        with migrated_db.begin() as c:
+            commit(c, f"name:{source}", f"name:{target}")
+    rows = map_rows(migrated_db)
+    root = f"name:{names[-1]}"
+    assert len(rows) == 70  # 69 members + the root itself
+    assert {canonical for canonical, _ in rows.values()} == {root}
+    with migrated_db.connect() as c:
+        depth = c.execute(
+            text("SELECT depth FROM entity_effective_map WHERE member_key = :k"),
+            {"k": f"name:{names[0]}"},
+        ).scalar_one()
+        assert depth == 69
+        assert (
+            c.execute(text("SELECT changed FROM entity_effective_repair('artist')")).scalar_one()
+            is False
+        )
+
+
+def test_opposite_commits_a_to_b_and_b_to_a_serialize_without_deadlock(db):
+    """Two sessions commit A->B and B->A at once (same preview version). Exactly one wins, the
+    other fails with a typed error, the map stays acyclic and nothing deadlocks."""
+    import threading
+
+    key_a, key_b = A, "name:alpha"
+    with db.connect() as c:
+        version = c.execute(text("SELECT identity_generation FROM data_generation")).scalar_one()
+    outcome: dict[str, object] = {}
+    started = threading.Event()
+
+    def run(label, source, target, hold):
+        try:
+            with db.begin() as c:
+                c.execute(text("SET LOCAL lock_timeout = '10s'"))
+                commit(c, source, target, version=version)
+                started.set()
+                if hold:
+                    c.execute(text("SELECT pg_sleep(0.8)"))  # keep the lock while the peer queues
+            outcome[label] = "ok"
+        except DBAPIError as e:
+            outcome[label] = str(e.orig).splitlines()[0]
+
+    first = threading.Thread(target=run, args=("ab", key_a, key_b, True))
+    second = threading.Thread(target=run, args=("ba", key_b, key_a, False))
+    first.start()
+    started.wait(5)
+    second.start()
+    first.join(20)
+    second.join(20)
+    assert not first.is_alive() and not second.is_alive(), "deadlock"
+    assert sorted(v == "ok" for v in outcome.values()) == [False, True], outcome
+    loser = next(v for v in outcome.values() if v != "ok")
+    assert str(loser) in {"stale_preview", "cycle", "source_not_canonical", "target_not_canonical"}
+    rows = map_rows(db)
+    assert len(rows) == 2 and len({canonical for canonical, _ in rows.values()}) == 1
+    with db.connect() as c:
+        assert (
+            c.execute(text("SELECT changed FROM entity_effective_repair('artist')")).scalar_one()
+            is False
+        )

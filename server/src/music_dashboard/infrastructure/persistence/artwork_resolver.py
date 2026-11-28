@@ -46,12 +46,18 @@ _BY_NAME = """SELECT name_key, image_url FROM artwork_name
 
 
 def resolve_artwork(
-    c: Connection, entity_type: str, keys: Iterable[str], params: dict[str, Any]
+    c: Connection,
+    entity_type: str,
+    keys: Iterable[str],
+    params: dict[str, Any],
+    projection: str = "ranking",
 ) -> dict[str, str]:
     """Map ranking key -> cover URL for the keys that have one: the local `/artwork/<key>.webp`
     copy when the worker has converted it, else the validated upstream URL.
 
-    `params` must carry the shared `casefold` / `whitespace` fold parameters (artist fallback)."""
+    `params` must carry the shared `casefold` / `whitespace` fold parameters (artist fallback).
+    `projection`: "ranking" (dashboard/artist rankings: an id-less album listen attaches to its
+    group's canonical album id) or "history" (history/recent: no canonical-album merge)."""
     if entity_type not in KINDS:
         raise ValueError(f"Unsupported artwork type: {entity_type}")
     wanted = sorted({k for k in keys if k})
@@ -88,7 +94,7 @@ def resolve_artwork(
                             found.pop(key, None)
         found = {k: v for k, v in found.items() if k in wanted}
     else:
-        _grouped_name_covers(c, entity_type, names, found, params)
+        _grouped_name_covers(c, entity_type, names, found, params, projection)
     directory = artwork_dir()
     return {key: public_url(directory, url) for key, url in found.items()}
 
@@ -118,7 +124,12 @@ GROUP BY 1, 2, 3, 4
 
 
 def _legacy_keys(
-    c: Connection, kind: str, parsed: Grouped, members: list[str], params: dict[str, Any]
+    c: Connection,
+    kind: str,
+    parsed: Grouped,
+    members: list[str],
+    params: dict[str, Any],
+    projection: str = "ranking",
 ) -> list[str]:
     """12.5.4: up to 50 legacy `name:[artist, title]` keys of a Grouped key, derived from the
     raw artist strings of the listens that actually project into the bucket (plays desc, then
@@ -135,38 +146,49 @@ def _legacy_keys(
         )
     ]
     mbids = [m for m in members if not m.startswith("name:")]
-    if kind == "track":
-        sql = _LEGACY_ROWS.format(title="l.track_name", ids_null="l.recording_mbid IS NULL")
-    else:
-        sql = _LEGACY_ROWS.format(
-            title="l.release_name",
-            ids_null="l.release_group_mbid IS NULL AND l.release_mbid IS NULL",
-        )
-    rows = [
-        r
-        for r in c.execute(text(sql), {"names": names, "mbids": mbids})
-        if id_fold(r[3]) == parsed.title
-    ]
+    title_col = "l.track_name" if kind == "track" else "l.release_name"
 
     # 12.5.1 precedence: a usable primary identity decides alone (mapped -> its root, unmapped
     # -> the listen is NOT in the group); the raw string only counts for listens without one.
-    def primary_key(mbid: str | None, name: str | None) -> str | None:
-        if mbid:
-            return mbid
-        return f"name:{id_fold(name)}" if name and id_fold(name) else None
-
     def coordinate(row: Any) -> str | None:
-        return primary_key(row[2], row[1]) or (
-            f"name:{id_fold(row[0])}" if row[0] and id_fold(row[0]) else None
-        )
+        if row[2]:
+            return str(row[2])
+        if row[1] and id_fold(row[1]):
+            return f"name:{id_fold(row[1])}"
+        return f"name:{id_fold(row[0])}" if row[0] and id_fold(row[0]) else None
 
-    roots = canon_lookup(c, sorted({k for r in rows if (k := coordinate(r))}))
+    def in_group(ids_cond: str) -> list[Any]:
+        rows = [
+            r
+            for r in c.execute(
+                text(_LEGACY_ROWS.format(title=title_col, ids_null=ids_cond)),
+                {"names": names, "mbids": mbids},
+            )
+            if id_fold(r[3]) == parsed.title
+        ]
+        roots = canon_lookup(c, sorted({k for r in rows if (k := coordinate(r))}))
+        return [
+            r
+            for r in rows
+            if (hit := roots.get(coordinate(r) or "")) is not None
+            and hit.key == parsed.canonical_key
+        ]
+
+    if kind == "track":
+        contributing = in_group("l.recording_mbid IS NULL")
+    else:
+        contributing = in_group("l.release_group_mbid IS NULL AND l.release_mbid IS NULL")
+        # Ranking projection (statistics `grouped_albums` / artist SCOPED_GROUP): when the group
+        # has an id-carrying listen for this album, id-less listens attach to that canonical id
+        # and do NOT project to the Grouped name key. History keeps no canonical-album merge.
+        if (
+            projection == "ranking"
+            and contributing
+            and in_group("(l.release_group_mbid IS NOT NULL OR l.release_mbid IS NOT NULL)")
+        ):
+            return []
     plays: dict[str, int] = {}
-    for raw, _primary, _mbid, _title, n in (
-        r
-        for r in rows
-        if (hit := roots.get(coordinate(r) or "")) is not None and hit.key == parsed.canonical_key
-    ):
+    for raw, _primary, _mbid, _title, n in contributing:
         if raw and id_fold(raw):  # contract 12.5.4: the RAW artist string's key only
             key = encode_name_key(Pair(id_fold(raw), parsed.title))
             plays[key] = plays.get(key, 0) + n
@@ -174,7 +196,12 @@ def _legacy_keys(
 
 
 def _grouped_name_covers(
-    c: Connection, kind: str, names: list[str], found: dict[str, str], params: dict[str, Any]
+    c: Connection,
+    kind: str,
+    names: list[str],
+    found: dict[str, str],
+    params: dict[str, Any],
+    projection: str = "ranking",
 ) -> None:
     """12.2/12.5.4: a Grouped id-less key without its own cover tries up to 50 legacy 2-element
     keys of the group (see `_legacy_keys`) with the same title. Display only."""
@@ -183,7 +210,7 @@ def _grouped_name_covers(
         parsed = decode_name_key(key) if key not in found else None
         if isinstance(parsed, Grouped):
             members = group_members(c, parsed.canonical_key)
-            todo[key] = _legacy_keys(c, kind, parsed, members, params)
+            todo[key] = _legacy_keys(c, kind, parsed, members, params, projection)
     candidates = sorted({k for cands in todo.values() for k in cands})
     if not candidates:
         return
@@ -295,8 +322,8 @@ def resolve_song_artwork(
     c: Connection, songs: Sequence[SongKeys], params: dict[str, Any]
 ) -> list[str | None]:
     """Cover per song: its album cover, else its track cover, else its primary artist's."""
-    tracks = resolve_artwork(c, "track", (s.track for s in songs if s.track), params)
-    albums = resolve_artwork(c, "album", (s.album for s in songs if s.album), params)
+    tracks = resolve_artwork(c, "track", (s.track for s in songs if s.track), params, "history")
+    albums = resolve_artwork(c, "album", (s.album for s in songs if s.album), params, "history")
     pending = [
         s.artist
         for s in songs

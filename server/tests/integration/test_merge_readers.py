@@ -498,7 +498,7 @@ def test_artwork_chain_own_beats_synthetic_and_blank_title_key(env):
         assert ROOT in art
 
 
-def _grouped_cover(env, kind, title, key_title):
+def _grouped_cover(env, kind, title, key_title, projection="ranking"):
     from music_dashboard.infrastructure.persistence.artwork_resolver import (
         resolve_artwork,
     )
@@ -506,7 +506,7 @@ def _grouped_cover(env, kind, title, key_title):
     params = {"casefold": q.CASEFOLD, "whitespace": q.WHITESPACE}
     key = encode_name_key(Grouped(ROOT, key_title))
     with env.engine.connect() as c:
-        return resolve_artwork(c, kind, [key], params).get(key)
+        return resolve_artwork(c, kind, [key], params, projection).get(key)
 
 
 def test_grouped_artwork_ignores_listen_whose_primary_identity_is_unrelated(env):
@@ -569,6 +569,12 @@ def test_empty_map_output_equals_baseline_code_on_same_database(env, api_url, tm
     if archive.returncode:
         pytest.skip(f"baseline commit {BASELINE} not available")
     subprocess.run(["tar", "-x", "-C", str(tmp_path)], input=archive.stdout, check=True)
+    with env.db.begin() as c:
+        for mbid, code in ((ROOT, "FR"), (OTHER, "US")):
+            c.execute(
+                text("INSERT INTO artist_countries(artist_mbid,country_code) VALUES (:m,:c)"),
+                {"m": mbid, "c": code},
+            )
     with env.db.begin() as c:  # credit-less listen: the only intended change (11.4)
         c.execute(
             text(
@@ -592,19 +598,53 @@ def test_empty_map_output_equals_baseline_code_on_same_database(env, api_url, tm
             text=True,
             env={
                 **os.environ,
-                "PYTHONPATH": os.pathsep.join([str(src), str(root / "server"), "/tmp/pydeps"]),
+                "PYTHONPATH": os.pathsep.join(
+                    [str(src), str(root / "server")]
+                    + [
+                        p
+                        for p in os.environ.get("PYTHONPATH", "").split(os.pathsep)
+                        if p and not p.startswith(str(root / "server" / "src"))
+                    ]
+                ),
             },
         )
         assert run.returncode == 0, run.stderr[-800:]
         results.append(json.loads(run.stdout.splitlines()[-1]))
     base, new = results
     new = _strip(new)
-    # Credit-less change: baseline `artists: null` key for that listen becomes the name: key.
-    base_feed, new_feed = (
-        json.dumps(base.pop("feed"), sort_keys=True),
-        json.dumps(new.pop("feed"), sort_keys=True),
-    )
+    # Intended change (11.4): the credit-less row gets its `name:` fallback credit key and, through
+    # it, the artist artwork. Normalize ONLY that, then compare the full feeds.
+    base_feed, new_feed = base.pop("feed"), new.pop("feed")
+    changed = [
+        item for item in base_feed["items"] if any(a["key"] is None for a in item["artists"])
+    ]
+    assert len(changed) == 1 and changed[0]["artists"][0]["label"] == "Daft Punk"
+    changed[0]["artists"][0]["key"] = NAME
+    changed[0]["image_url"] = IMG
+    assert base_feed == new_feed  # rows, order, credits, artwork, cursors
     assert base == new
-    assert len(base) > 20 and "Solo" in base_feed
-    assert base_feed != new_feed  # exactly the credit-less row's artist key changed
-    assert '"name:daft punk"' in new_feed
+    assert len(base) > 30
+    for k in (
+        "rankings/artists",
+        "rankings/albums",
+        "rankings/tracks",
+        "countries",
+        "countries/artists",
+    ):
+        rows = [v.get("items") or v.get("countries") for kk, v in base.items() if f":{k}:" in kk]
+        assert rows and all(rows), k  # the compared surfaces are not vacuous
+
+
+def test_idless_album_listen_attached_to_canonical_id_is_no_ranking_contributor(env):
+    """Ranking projection (statistics grouped_albums): the group has an id for album 'Attach', so
+    the id-less 'Attach' listen attaches to that id and must not supply a Grouped-key cover.
+    History projection has no canonical-album merge, so the same listen still contributes."""
+    with env.db.begin() as c:
+        listen(
+            c, "2026-01-07T10:00:00Z", "T1", "Attach", [("Daft Punk", ROOT)], rg=str(uuid.uuid4())
+        )
+        listen(c, "2026-01-07T11:00:00Z", "T2", "Attach", [("Daft Punk", None)], raw="Daft Punk")
+        _artwork_name(c, "album", 'name:["daft punk", "attach"]')
+    env.merge()
+    assert _grouped_cover(env, "album", "Attach", "attach") is None
+    assert _grouped_cover(env, "album", "Attach", "attach", "history")

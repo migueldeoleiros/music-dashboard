@@ -39,6 +39,27 @@ def snapshot(api_url: str, r3: str) -> dict:
         "albums", [G, G2, 'name:["daft punk", "homework"]', 'name:["other artist", "homework"]']
     )
     out["credits_t"] = h.credits_batch("tracks", [r3, 'name:["daft punk", "da funk"]'])
+    from datetime import date
+
+    from music_dashboard.domain.statistics.models import StatisticsFilter
+    from music_dashboard.infrastructure.persistence.statistics_queries import (
+        SQLStatisticsQueries,
+    )
+
+    stats = SQLStatisticsQueries(engine)
+    window = (date(2026, 1, 1), date(2026, 1, 31))
+    for family, code in (
+        ("rankings/artists", None),
+        ("rankings/albums", None),
+        ("rankings/tracks", None),
+        ("rankings/genres", None),
+        ("countries", None),
+        ("countries/artists", "FR"),
+        ("countries/artists", "US"),
+    ):
+        for metric in ("listens", "minutes"):
+            filters = StatisticsFilter(*window, "UTC", 50, code, metric)
+            out[f"stats:{family}:{code}:{metric}"] = stats.query(family, filters)
     feed = SQLPublicHistory(engine).fetch("UTC", 100, reference=datetime(2026, 2, 1, tzinfo=UTC))
     out["feed"] = feed.__dict__
 
