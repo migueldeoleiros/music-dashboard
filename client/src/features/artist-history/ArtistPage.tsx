@@ -1,7 +1,13 @@
-import { useQuery } from '@tanstack/react-query'
+import { useEffect, useRef, useState } from 'react'
+import { useQuery, useQueryClient } from '@tanstack/react-query'
 import type { components } from '../../api/schema'
 import { artistApi, fetchHistoryJson, HistoryApiError, type ArtistHeatmap, type ArtistRankingPage, type ArtistSummary, type PublicSong } from '../../api/history'
-import { EntityImage, FloatingNav, Panel } from '../../components/ui'
+import { ActionMenu, EntityImage, FloatingNav, Panel } from '../../components/ui'
+import { ytMusicSearchUrl } from '../../components/ui/ytMusic'
+import { bumpDataEpoch, useDataEpoch } from '../../app/dataEpoch'
+import { artistHref, replaceRoute } from '../../app/navigation'
+import type { MergeResult } from '../../api/merge'
+import { MergeDialog } from '../merge/MergeDialog'
 import { SongRow } from '../../components/ui/SongRow'
 import { HeatmapPanel } from '../dashboard/HeatmapPanel'
 import { RankingList } from '../dashboard/RankingList'
@@ -77,21 +83,54 @@ function Heatmap({ artistKey }: { artistKey: string }) {
 
 export function ArtistPage({ artistKey }: { artistKey: string }) {
   const metric: Metric = useMetric()
+  const client = useQueryClient()
+  const epoch = useDataEpoch()
   const query = useQuery({ queryKey: ['artist-summary', artistKey, metric], queryFn: ({ signal }) => fetchHistoryJson<ArtistSummary>(`${artistApi(artistKey)}?${new URLSearchParams(metricParams(metric))}`, signal), retry: false })
+  const [merging, setMerging] = useState(false)
+  const [merged, setMerged] = useState<string | null>(null)
   const artist = query.data
+  const canonicalKey = artist?.key ?? artistKey
   const missing = query.error instanceof HistoryApiError && query.error.status === 404
+  const { refetch } = query
+  // A stale cursor, refresh or merge elsewhere may have changed this artist's canonical key: re-read the summary.
+  const seenEpoch = useRef(epoch)
+  useEffect(() => {
+    if (seenEpoch.current === epoch) return
+    seenEpoch.current = epoch
+    void refetch()
+  }, [epoch, refetch])
+  // Old/alias URLs resolve server-side (HTTP 200); swap the address to the canonical one without a history entry.
+  useEffect(() => {
+    if (!artist || artist.key === artistKey) return
+    client.setQueryData(['artist-summary', artist.key, metric], artist)
+    replaceRoute(artistHref(artist.key))
+  }, [artist, artistKey, client, metric])
+  const onMerged = (result: MergeResult) => {
+    setMerging(false)
+    setMerged(`Merged “${artist?.label ?? result.source_key}” into the canonical artist.`)
+    bumpDataEpoch()
+    void client.invalidateQueries({ predicate: item => item.queryKey[0] !== 'refresh' })
+    if (artistKey !== result.canonical_key) replaceRoute(artistHref(result.canonical_key))
+  }
   return <main className="app artist-page">
     <FloatingNav items={['home', 'history']} />
     {query.isPending && <p role="status">Loading artist…</p>}
     {missing ? <section><h1>Artist not found</h1><p>This artist link is no longer available. Return to the dashboard to find an artist.</p></section> : <FeedError error={query.error} retry={() => void query.refetch()} />}
+    {merged && <p role="status" className="notice">{merged}</p>}
     {artist && <>
-      <header className="artist-profile"><EntityImage src={artist.image_url} label={artist.label} size="hero" decorative /><div><h1>{artist.label}</h1><p className="artist-total">{formatMetric(artist.total_listens, metric)}{metric === 'listens' && <> <span>listens</span></>}</p>{artist.genres.length > 0 && <p className="entity-secondary">{artist.genres.join(' · ')}</p>}</div></header>
-      <Heatmap key={artistKey} artistKey={artistKey} />
+      <header className="artist-profile"><EntityImage src={artist.image_url} label={artist.label} size="hero" decorative /><div><h1>{artist.label}</h1><p className="artist-total">{formatMetric(artist.total_listens, metric)}{metric === 'listens' && <> <span>listens</span></>}</p>{artist.genres.length > 0 && <p className="entity-secondary">{artist.genres.join(' · ')}</p>}</div>
+        <ActionMenu className="artist-actions" label="Artist actions" items={[
+          { kind: 'button', label: 'Merge…', onSelect: () => { setMerged(null); setMerging(true) } },
+          { kind: 'link', label: 'Search on YouTube Music', href: ytMusicSearchUrl(artist.label) },
+        ]} />
+      </header>
+      <Heatmap key={canonicalKey} artistKey={canonicalKey} />
       <div className="grid-2">
-        <Rankings key={`tracks-${artistKey}`} artistKey={artistKey} dimension="tracks" />
-        <Rankings key={`albums-${artistKey}`} artistKey={artistKey} dimension="albums" />
+        <Rankings key={`tracks-${canonicalKey}`} artistKey={canonicalKey} dimension="tracks" />
+        <Rankings key={`albums-${canonicalKey}`} artistKey={canonicalKey} dimension="albums" />
       </div>
-      <Recent key={artistKey} artistKey={artistKey} />
+      <Recent key={canonicalKey} artistKey={canonicalKey} />
+      {merging && <MergeDialog source={{ key: artist.key, label: artist.label }} onClose={() => setMerging(false)} onMerged={onMerged} />}
     </>}
   </main>
 }

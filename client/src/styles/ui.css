@@ -39,3 +39,11 @@ body:has(.floating-nav) .app { padding-top: calc(max(.75rem, env(safe-area-inset
   .song-row .song-cols { grid-template-columns: minmax(0, 1fr); font-size: .85rem; }
   .song-artist, .song-album { font-size: .72rem; }
 }
+
+/* Action menu (⋯) */
+.action-menu { position: relative; }
+.action-menu-trigger { min-width: var(--tap-size); min-height: var(--tap-size); padding: 0; font-size: 1.4rem; line-height: 1; border-radius: 999px; }
+.action-menu-list { position: absolute; z-index: 20; top: calc(100% + .25rem); right: 0; display: flex; flex-direction: column; min-width: 14rem; max-width: calc(100vw - 2rem); padding: .25rem; background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius-md); box-shadow: 0 8px 24px rgb(0 0 0 / 50%); }
+.action-menu-list > a, .action-menu-list > button { display: flex; align-items: center; min-height: var(--tap-size); padding: .5rem .75rem; text-align: left; text-decoration: none; color: var(--text); background: transparent; border: 0; border-radius: var(--radius-sm); }
+.action-menu-list > a:hover, .action-menu-list > button:hover, .action-menu-list > :focus-visible { background: var(--accent-soft); }
+.action-menu-list > :focus-visible { outline-offset: -2px; }

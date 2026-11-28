@@ -10,3 +10,4 @@ export { sizedImageUrl, resolveImageSrc, initials, hueIndex, type ImageSize } fr
 export { useMediaQuery } from './useMediaQuery'
 export { Skeleton, RowSkeleton, SongRowSkeleton, HeroSkeleton } from './Skeleton'
 export { Panel, type PanelProps } from './Panel'
+export { ActionMenu, type ActionMenuItem, type ActionMenuProps } from './ActionMenu'
