@@ -58,7 +58,11 @@ async def http_error(request: Request, exc: HTTPException) -> JSONResponse:
 async def private_event_cache_policy(request: Request, call_next: Any) -> Any:
     response = await call_next(request)
     path = request.url.path
-    if path == "/api/history" or path == "/api/artist-credits" or path.startswith("/api/artists/"):
+    if (
+        path == "/api/history"
+        or path == "/api/artist-credits"
+        or path.startswith(("/api/artists/", "/api/merges/"))
+    ):
         # Includes validation, disabled, not-found and restart responses.
         response.headers["Cache-Control"] = "no-store"
     return response
@@ -78,6 +82,15 @@ def public_openapi() -> dict[str, Any]:
         schema.get("components", {}).get("schemas", {}).pop(name, None)
     # FastAPI drops null values (exclude_none), so state the explicit null default here.
     schema["components"]["schemas"]["RankedEntity"]["properties"]["image_url"]["default"] = None
+    # The commit body is parsed by hand (guard before body), so FastAPI never sees its model.
+    from music_dashboard.presentation.api.schemas.merge import MergeCommitRequest
+
+    request_schema = MergeCommitRequest.model_json_schema(
+        ref_template="#/components/schemas/{model}"
+    )
+    for name, definition in request_schema.pop("$defs", {}).items():
+        schema["components"]["schemas"].setdefault(name, definition)
+    schema["components"]["schemas"]["MergeCommitRequest"] = request_schema
     return schema
 
 

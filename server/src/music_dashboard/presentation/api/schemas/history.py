@@ -39,7 +39,8 @@ class HistoryPage(ContractModel):
 
 
 class ArtistSummary(ContractModel):
-    key: str
+    key: str  # canonical root
+    resolved_from: str | None = None  # requested key when it differs from `key`
     label: str
     image_url: str | None = None
     genres: list[str]
@@ -55,12 +56,16 @@ class ArtistRankedItem(ContractModel):
 
 class ArtistRankingPage(ContractModel):
     dimension: Literal["albums", "tracks"]
+    artist_key: str
+    resolved_from: str | None = None
     items: list[ArtistRankedItem]
     next_cursor: str | None
     generation: str
 
 
 class ArtistHeatmap(ContractModel):
+    artist_key: str
+    resolved_from: str | None = None
     year: int
     years: list[int]
     timezone: str
@@ -69,6 +74,8 @@ class ArtistHeatmap(ContractModel):
 
 
 class ArtistRecentPage(ContractModel):
+    artist_key: str
+    resolved_from: str | None = None
     items: list[PublicSong]
     next_cursor: str | None
     generation: str

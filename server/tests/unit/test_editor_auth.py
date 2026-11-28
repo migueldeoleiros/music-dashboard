@@ -171,6 +171,7 @@ def test_scheduled_worker_admission_does_not_depend_on_editor_auth():
             "editor_auth_tool.py",
             "refresh.py",
             "editor.py",
+            "merge.py",  # preview/commit routes reuse the editor guard
             "config.py",
             "app.py",
         }

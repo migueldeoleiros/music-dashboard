@@ -108,7 +108,8 @@ def test_missing_artist_never_other_and_empty_database(stats):
     assert q.health()["coverage"]["listens"]["total_listens"] == 0
 
 
-def test_representative_cold_alltime_and_health_load(stats, capsys):
+@pytest.mark.parametrize("grouped", [False, True], ids=["empty-map", "all-listens-grouped"])
+def test_representative_cold_alltime_and_health_load(stats, capsys, grouped):
     q, writer = stats
     with writer.begin() as c:
         c.execute(
@@ -134,6 +135,17 @@ def test_representative_cold_alltime_and_health_load(stats, capsys):
         )
         c.execute(text("ANALYZE listens"))
         c.execute(text("ANALYZE listen_artists"))
+        if grouped:
+            # Worst case for the mapped statement: every scale listen's primary credit is grouped.
+            c.execute(
+                text("""
+              INSERT INTO entity_effective_map(entity_type,member_key,canonical_key,canonical_label,
+                  meta_mbid,depth,display_name_key,display_image_key)
+              SELECT DISTINCT 'artist', artist_mbid::text, 'name:scale root', 'Scale root',
+                     NULL::uuid, 1::smallint, 'name:scale root', 'name:scale root'
+              FROM listen_artists WHERE artist_mbid IS NOT NULL
+            """)
+            )
     measurements = {}
     for family in (
         "rankings/artists",

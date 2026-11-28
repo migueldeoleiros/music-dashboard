@@ -31,6 +31,7 @@ from sqlalchemy.exc import OperationalError
 from music_dashboard.application.enrich_metadata import recognized_votes
 from music_dashboard.domain.metadata.policies import valid_country
 
+from .. import identity_index
 from .listening_sync import SyncRepository
 from .metadata import ENRICHMENT_LOCK
 
@@ -139,13 +140,15 @@ class RebuildRepository:
             ).scalars()
         )
         c.execute(text("INSERT INTO data_generation (id) VALUES (1) ON CONFLICT (id) DO NOTHING"))
-        c.execute(text("SELECT 1 FROM data_generation WHERE id = 1 FOR UPDATE"))
         stats: dict[str, Any] = {"users": len(users), "listens": 0, "unparseable_raw": 0}
         counts = {"inserted": 0, "updated": 0, "removed": 0, "artists_replaced": 0}
         for user in users:
             self._rebuild_listens(c, user, stats, counts)
         stats.update({f"listens_{k}": v for k, v in counts.items()})
+        stats["identity_keys"] = identity_index.recompute_all(c)
         stats.update(self._rebuild_metadata(c))
+        # Generation row last (contract 11.3: index locks before the generation row).
+        c.execute(text("SELECT 1 FROM data_generation WHERE id = 1 FOR UPDATE"))
         c.execute(
             text(
                 "UPDATE data_generation SET ingestion_generation = ingestion_generation + 1, "

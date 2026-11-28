@@ -6,7 +6,7 @@
   },
   "body": {
     "code": "editor_auth_unavailable",
-    "message": "Editing is unavailable",
+    "message": "Editing is not available",
     "details": []
   }
 }

@@ -23,6 +23,7 @@ from sqlalchemy import Connection, Engine, text
 from music_dashboard.domain.listening.entities import epoch_seconds
 from music_dashboard.domain.listening.feat_credit import split_feat
 
+from .. import identity_index
 from ..models import DataGeneration
 from ..statistics_queries import WHITESPACE
 
@@ -595,6 +596,13 @@ class SyncRepository:
             counts = self._apply(c, user, "export", snapshot_at)
             deleted = 0
             if to_delete:
+                identity_index.subtract(
+                    c,
+                    "SELECT l.id FROM listens l JOIN raw_listens r ON r.user_name = l.user_name "
+                    "AND r.listened_at = l.listened_at AND r.recording_msid = l.recording_msid "
+                    + candidates_sql,
+                    scope,
+                )
                 deleted = c.execute(
                     text(
                         f"WITH k AS (UPDATE raw_listens r SET tombstoned_at = :snap, "
@@ -731,6 +739,12 @@ class SyncRepository:
             ),
             p,
         )
+        touched = (
+            "SELECT r.id FROM listens r JOIN snapshot_rows s ON "
+            "r.user_name = :u AND r.listened_at = s.listened_at "
+            "AND r.recording_msid = s.recording_msid"
+        )
+        identity_index.subtract(c, touched, p)  # before listens/listen_artists change
         inserted = flagged(
             "INSERT INTO raw_listens (user_name, listened_at, recording_msid, payload, "
             "provenance, fetched_at) SELECT :u, s.listened_at, s.recording_msid, s.payload, "
@@ -788,6 +802,7 @@ class SyncRepository:
                 "jsonb_array_elements(d.artists) WITH ORDINALITY AS o(e, ord)"
             )
         )
+        identity_index.add(c, touched, p)  # index maintenance precedes the generation bump
         quarantined = c.execute(
             text(
                 "INSERT INTO quarantined_listens (user_name, reason, missing_fields, payload, "

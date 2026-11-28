@@ -123,6 +123,7 @@ class DataGeneration(Base):
     id: Mapped[int] = mapped_column(SmallInteger, primary_key=True, server_default=text("1"))
     ingestion_generation: Mapped[int] = mapped_column(BigInteger, server_default=text("0"))
     enrichment_generation: Mapped[int] = mapped_column(BigInteger, server_default=text("0"))
+    identity_generation: Mapped[int] = mapped_column(BigInteger, server_default=text("0"))
     last_updated: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), server_default=func.now()
     )
