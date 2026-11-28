@@ -40,6 +40,7 @@ from music_dashboard.domain.statistics.policies import (
 )
 from music_dashboard.infrastructure.artwork.urls import validate_image_url
 from music_dashboard.infrastructure.persistence.artwork_resolver import resolve_ranked_artwork
+from music_dashboard.infrastructure.persistence.identity_map import has_effective_map
 from music_dashboard.infrastructure.persistence.timezones import load_timezones
 
 # Preserve full Unicode casefold (ß, sigma, ligatures, etc.), not locale lower().
@@ -51,7 +52,7 @@ CASEFOLD = json.dumps(
 # Shared with the artwork repository so name-only artwork keys match ranking keys exactly.
 WHITESPACE = "".join(chr(i) for i in range(0x3100) if chr(i).isspace())
 
-COMMON = """
+_P1 = """
 WITH bounds AS (
  -- Indexed prefilter only: ambiguous midnight can map to its SECOND
  -- occurrence. The local-date predicate selects the exact half-open range,
@@ -81,7 +82,40 @@ WITH bounds AS (
         WITH ORDINALITY AS chars(ch, ord)), '') AS folded
  FROM names WHERE name IS NOT NULL
 ), credits AS (
- SELECT DISTINCT l.id, l.day, a.artist_mbid::text AS mbid,
+ -- Effective identity map (entity-merge): a credit whose key belongs to a group takes the
+ -- group's canonical key/label and group metadata MBID (NULL for name-only groups). Ungrouped
+ -- credits pass through unchanged, so an empty map leaves every output identical.
+"""
+_CRED_M = """ SELECT DISTINCT l.id, l.day,
+        CASE WHEN m.canonical_key IS NULL THEN a.artist_mbid::text
+             ELSE m.meta_mbid::text END AS mbid,
+        CASE WHEN m.canonical_key IS NULL
+             THEN coalesce(nullif(btrim(a.artist_name, :whitespace), ''), '[Missing artist]')
+             ELSE m.canonical_label END AS label,
+        coalesce(m.canonical_key, a.artist_mbid::text, 'name:' || n.folded) AS key,
+        CASE WHEN coalesce(n.folded,'')='' THEN 'missing'
+             WHEN m.canonical_key IS NOT NULL THEN
+                  CASE WHEN m.meta_mbid IS NULL THEN 'unmapped' ELSE 'resolved' END
+             WHEN a.artist_mbid IS NULL THEN 'unmapped' ELSE 'resolved' END AS state
+ FROM selected l JOIN listen_artists a ON a.listen_id=l.id
+ LEFT JOIN normalized n ON n.name=a.artist_name
+ LEFT JOIN entity_effective_map m ON m.entity_type='artist'
+  AND m.member_key=coalesce(a.artist_mbid::text, 'name:' || n.folded)
+ UNION ALL
+ SELECT l.id, l.day,
+        CASE WHEN m.canonical_key IS NULL THEN NULL ELSE m.meta_mbid::text END,
+        coalesce(m.canonical_label,
+                 coalesce(nullif(btrim(l.artist_name, :whitespace),''),'[Missing artist]')),
+        coalesce(m.canonical_key, 'name:' || coalesce(n.folded,'')),
+        CASE WHEN m.canonical_key IS NOT NULL THEN
+                  CASE WHEN m.meta_mbid IS NULL THEN 'unmapped' ELSE 'resolved' END
+             WHEN coalesce(n.folded,'')='' THEN 'missing' ELSE 'unmapped' END
+ FROM selected l LEFT JOIN normalized n ON n.name=l.artist_name
+ LEFT JOIN entity_effective_map m ON m.entity_type='artist'
+  AND m.member_key='name:' || n.folded
+ WHERE NOT EXISTS (SELECT 1 FROM listen_artists a WHERE a.listen_id=l.id)
+"""
+_CRED_L = """ SELECT DISTINCT l.id, l.day, a.artist_mbid::text AS mbid,
         coalesce(nullif(btrim(a.artist_name, :whitespace), ''), '[Missing artist]') AS label,
         coalesce(a.artist_mbid::text, 'name:' || n.folded) AS key,
         CASE WHEN coalesce(n.folded,'')='' THEN 'missing'
@@ -95,7 +129,8 @@ WITH bounds AS (
         CASE WHEN coalesce(n.folded,'')='' THEN 'missing' ELSE 'unmapped' END
  FROM selected l LEFT JOIN normalized n ON n.name=l.artist_name
  WHERE NOT EXISTS (SELECT 1 FROM listen_artists a WHERE a.listen_id=l.id)
-), unique_credits AS (
+"""
+_P2 = """), unique_credits AS (
  SELECT id, day, key, mbid, min(label) AS label, min(state) AS state
  FROM credits GROUP BY id, day, key, mbid
 ), artist_values AS (
@@ -140,7 +175,7 @@ WITH bounds AS (
         v.genre_mbid::text AS mbid, 'resolved' AS state, s.w AS weight
  FROM winning_votes v JOIN selected s ON s.id=v.id
 ), country_credits AS (
- SELECT DISTINCT a.id, a.mbid, c.country_code AS code
+ SELECT DISTINCT a.id, a.key, a.mbid, c.country_code AS code
  FROM unique_credits a JOIN artist_countries c ON c.artist_mbid=CAST(a.mbid AS uuid)
  WHERE c.country_code = ANY(:country_codes)
 ), country_values AS (
@@ -165,7 +200,39 @@ WITH bounds AS (
               JOIN normalized a ON a.name=s.artist_name
               WHERE n.folded<>'' AND a.folded<>'')) h
  WHERE h.artist_name IS NOT NULL GROUP BY h.artist_name, h.release_name, h.kid
-), album_history_names AS (
+"""
+_GRP1 = """), ident_groups AS MATERIALIZED (
+ -- The (small) effective artist map: member key -> canonical key. Empty = legacy behavior.
+ SELECT member_key, canonical_key FROM entity_effective_map WHERE entity_type='artist'
+), listen_aref AS MATERIALIZED (
+ -- Grouped artist reference per selected listen (contract 12.5.1). Coordinate B = primary
+ -- credit through ITS identity (mbid, else name:fold); coordinate A = raw artist string, only
+ -- when the listen has no usable primary identity. Anything else stays the legacy ('f', fold).
+ -- Only grouped listens produce rows.
+ SELECT l.id, coalesce(mb.canonical_key, ma.canonical_key) AS g
+ FROM selected l
+ LEFT JOIN listen_artists p0 ON p0.listen_id=l.id AND p0.position=0
+ LEFT JOIN normalized pn ON pn.name=p0.artist_name
+ LEFT JOIN normalized an ON an.name=l.artist_name
+ LEFT JOIN ident_groups mb ON mb.member_key=coalesce(CAST(p0.artist_mbid AS text),
+      CASE WHEN pn.folded<>'' THEN 'name:' || pn.folded END)
+ LEFT JOIN ident_groups ma ON an.folded<>'' AND ma.member_key='name:' || an.folded
+      AND NOT (p0.artist_mbid IS NOT NULL OR coalesce(pn.folded,'')<>'')
+ WHERE EXISTS (SELECT 1 FROM ident_groups)
+   AND coalesce(mb.canonical_key, ma.canonical_key) IS NOT NULL
+), gv_raw AS MATERIALIZED (
+ -- Scoped second tier (12.5.2): id votes of grouped listens over ALL history, aggregated by
+ -- raw tuple first (names are folded once, never per listen). Skipped unless the window has a
+ -- grouped listen.
+ SELECT l.artist_name AS an, p.artist_name AS pn, CAST(p.artist_mbid AS text) AS pm,
+        l.release_name AS rn, coalesce(l.release_group_mbid,l.release_mbid)::text AS kid,
+        count(*) AS plays
+ FROM listens l LEFT JOIN listen_artists p ON p.listen_id=l.id AND p.position=0
+ WHERE EXISTS (SELECT 1 FROM listen_aref)
+   AND coalesce(l.release_group_mbid,l.release_mbid) IS NOT NULL AND l.release_name IS NOT NULL
+ GROUP BY 1,2,3,4,5
+"""
+_P3 = """), album_history_names AS (
  SELECT artist_name AS name FROM album_history UNION SELECT release_name FROM album_history
 ), album_history_normalized AS MATERIALIZED (
  SELECT name, coalesce((SELECT string_agg(
@@ -192,7 +259,73 @@ WITH bounds AS (
  JOIN album_history_normalized n ON n.name=h.release_name
  JOIN canonical_albums c ON c.artist=a.folded AND c.album=n.folded
  ORDER BY h.kid, h.plays DESC, c.kid
-), album_values AS (
+"""
+_GRP2 = """), gv_names AS (
+ SELECT an AS name FROM gv_raw UNION SELECT pn FROM gv_raw UNION SELECT rn FROM gv_raw
+), gv_norm AS MATERIALIZED (
+ SELECT name, coalesce((SELECT string_agg(
+   coalesce(CAST(:casefold AS jsonb)->>ch, ch), '' ORDER BY ord)
+   FROM regexp_split_to_table(btrim(normalize(name, NFKC), :whitespace), '')
+        WITH ORDINALITY AS chars(ch, ord)), '') AS folded
+ FROM gv_names
+), gv AS (
+ SELECT coalesce(mb.canonical_key, ma.canonical_key) AS g, rf.folded AS album, r.kid,
+        sum(r.plays) AS plays
+ FROM gv_raw r JOIN gv_norm rf ON rf.name=r.rn AND rf.folded<>''
+ LEFT JOIN gv_norm pf ON pf.name=r.pn
+ LEFT JOIN gv_norm af ON af.name=r.an
+ LEFT JOIN ident_groups mb ON mb.member_key=coalesce(r.pm,
+      CASE WHEN pf.folded<>'' THEN 'name:' || pf.folded END)
+ LEFT JOIN ident_groups ma ON af.folded<>'' AND ma.member_key='name:' || af.folded
+      AND NOT (r.pm IS NOT NULL OR coalesce(pf.folded,'')<>'')
+ WHERE coalesce(mb.canonical_key, ma.canonical_key) IS NOT NULL
+ GROUP BY 1,2,3
+), grouped_albums AS (
+ -- ONE id per (group, album fold): most plays pooled over the group, ties by smallest id.
+ SELECT g, album, (array_agg(kid ORDER BY plays DESC, kid))[1] AS kid FROM gv GROUP BY g, album
+"""
+_VAL_M = """), album_values AS (
+ SELECT l.id, l.day,
+   coalesce(ga.kid,k.canon,c.kid,c2.kid,l.release_group_mbid::text,l.release_mbid::text,
+     'name:' || (CASE WHEN r.g IS NOT NULL
+        THEN jsonb_build_array('',coalesce(n.folded,''),r.g)
+        ELSE jsonb_build_array(coalesce(a.folded,''),coalesce(n.folded,'')) END)::text) AS key,
+   coalesce(nullif(btrim(l.release_name, :whitespace),''),'[Missing album]') AS label,
+   coalesce(ga.kid,k.canon,c.kid,c2.kid,l.release_group_mbid::text,l.release_mbid::text) AS mbid,
+   CASE WHEN coalesce(n.folded,'')='' THEN 'missing'
+        WHEN coalesce(ga.kid,k.canon,c.kid,c2.kid,l.release_group_mbid::text,
+                      l.release_mbid::text) IS NULL
+          THEN 'unmapped'
+        ELSE 'resolved' END AS state, l.w AS weight
+ FROM selected l LEFT JOIN normalized n ON n.name=l.release_name
+ LEFT JOIN listen_aref r ON r.id=l.id
+ LEFT JOIN grouped_albums ga ON ga.g=r.g AND ga.album=n.folded
+ LEFT JOIN normalized a ON a.name=l.artist_name
+ LEFT JOIN kid_map k ON k.kid=coalesce(l.release_group_mbid,l.release_mbid)::text
+ LEFT JOIN listen_artists p ON p.listen_id=l.id AND p.position=0
+  AND l.release_group_mbid IS NULL AND l.release_mbid IS NULL
+ LEFT JOIN normalized pa ON pa.name=coalesce(p.artist_name,l.artist_name)
+  AND l.release_group_mbid IS NULL AND l.release_mbid IS NULL
+ LEFT JOIN canonical_albums c ON c.artist=pa.folded AND c.album=n.folded
+ LEFT JOIN canonical_albums c2 ON c2.artist=a.folded AND c2.album=n.folded
+  AND l.release_group_mbid IS NULL AND l.release_mbid IS NULL
+), track_values AS (
+ SELECT l.id, l.day,
+   coalesce(l.recording_mbid::text,
+     'name:' || (CASE WHEN r.g IS NOT NULL
+        THEN jsonb_build_array('',coalesce(n.folded,''),r.g)
+        ELSE jsonb_build_array(coalesce(a.folded,''),coalesce(n.folded,'')) END)::text) AS key,
+   coalesce(nullif(btrim(l.track_name, :whitespace),''),'[Missing title]') AS label,
+   l.recording_mbid::text AS mbid,
+   CASE WHEN coalesce(n.folded,'')='' THEN 'missing'
+        WHEN l.recording_mbid IS NULL THEN 'unmapped' ELSE 'resolved' END AS state,
+   l.w AS weight
+ FROM selected l LEFT JOIN normalized n ON n.name=l.track_name
+ LEFT JOIN normalized a ON a.name=l.artist_name
+ LEFT JOIN listen_aref r ON r.id=l.id
+)
+"""
+_VAL_L = """), album_values AS (
  SELECT l.id, l.day,
    coalesce(k.canon,c.kid,c2.kid,l.release_group_mbid::text,l.release_mbid::text,
      'name:' || jsonb_build_array(coalesce(a.folded,''),coalesce(n.folded,''))::text) AS key,
@@ -225,6 +358,11 @@ WITH bounds AS (
  LEFT JOIN normalized a ON a.name=l.artist_name
 )
 """
+# Legacy text (empty effective map) is the pre-merge statement, so the empty-map path has no
+# added planning or execution cost; the mapped text routes credits/albums/tracks through groups.
+COMMON = _P1 + _CRED_L + _P2 + _P3 + _VAL_L
+COMMON_MAPPED = _P1 + _CRED_M + _P2 + _GRP1 + _P3 + _GRP2 + _VAL_M
+
 
 # Rankings-only label recovery. Appended to COMMON for rankings/albums and rankings/tracks ONLY;
 # pies/evolution/coverage/countries keep album_values/track_values untouched. Keys, weights,
@@ -334,6 +472,12 @@ TRACK_RANKING = f"""
  LEFT JOIN recovered_tracks r ON r.key=v.key
 )
 """
+
+def _common(c: Connection) -> str:
+    """Statement prefix for this snapshot: legacy text unless the effective map has groups."""
+    return COMMON_MAPPED if has_effective_map(c) else COMMON
+
+
 RECOVERY_FAMILIES = ("rankings/albums", "rankings/tracks")
 RANKING_RECOVERY = {
     "albums": ("album_ranking_values", ALBUM_RANKING),
@@ -360,15 +504,15 @@ FROM selected
 # country's artist listens sum to its /api/countries total for identical filters.
 COUNTRY_ARTISTS = """
 , credit_weights AS (
- SELECT c.id, c.mbid, c.code, s.w / count(*) OVER (PARTITION BY c.id) AS weight
+ SELECT c.id, c.key, c.mbid, c.code, s.w / count(*) OVER (PARTITION BY c.id) AS weight
  FROM country_credits c JOIN selected s ON s.id=c.id
 )
-SELECT w.mbid AS key, min(u.label) AS label, w.mbid AS mbid, NULL::text AS image_url,
+SELECT w.key AS key, min(u.label) AS label, w.mbid AS mbid, NULL::text AS image_url,
        CASE WHEN bool_or(u.state='missing') THEN 'missing'
             WHEN bool_or(u.state='resolved') THEN 'resolved' ELSE 'unmapped' END AS state,
        sum(w.weight)::float8 AS listens
-FROM credit_weights w JOIN unique_credits u ON u.id=w.id AND u.mbid=w.mbid
-WHERE w.code=:country GROUP BY w.mbid ORDER BY listens DESC, key LIMIT :limit
+FROM credit_weights w JOIN unique_credits u ON u.id=w.id AND u.key=w.key
+WHERE w.code=:country GROUP BY w.key, w.mbid ORDER BY listens DESC, key LIMIT :limit
 """
 # Artwork is keyed by exact MBID (albums by release group, tracks by recording, artists by MBID)
 # in `artwork`, or by the stable `name:` ranking key in `artwork_name` for entities without an
@@ -492,7 +636,7 @@ class SQLStatisticsQueries:
         row = (
             c.execute(
                 text("""
-          SELECT ingestion_generation + enrichment_generation AS generation,
+          SELECT ingestion_generation + enrichment_generation + identity_generation AS generation,
                  CASE WHEN ingestion_generation > 0 THEN last_updated END AS last_updated,
                  CASE WHEN ingestion_generation > 0 THEN
                    greatest(0, floor(extract(epoch FROM (now()-last_updated))))::bigint END AS lag
@@ -529,7 +673,7 @@ class SQLStatisticsQueries:
         cached = self.cache.get(key)
         if cached is not None:
             return cached
-        counts = c.execute(text(COMMON + COVERAGE), params).mappings().one()
+        counts = c.execute(text(_common(c) + COVERAGE), params).mappings().one()
         total = counts["total"]
         result = {
             d: Coverage(
@@ -550,11 +694,14 @@ class SQLStatisticsQueries:
         params["minutes"] = minutes
         with self._connection() as c:
             snapshot = self._snapshot(c)
-            if family in RECOVERY_FAMILIES:
-                # Recovery CTEs push these statements over JIT cost thresholds, where compile
-                # time (>1s) dominated. Transaction-local and limited to the two families
-                # whose SQL changed; every other chart keeps the server's JIT setting.
-                c.execute(text("SELECT set_config('jit', 'off', true)"))
+            # JIT compile time (>1-2 s on the large chart statements) dominates their runtime
+            # and grows with every identity/map CTE, so it is disabled for ALL chart families
+            # (transaction-local; results are unaffected).
+            c.execute(text("SELECT set_config('jit', 'off', true)"))
+            if has_effective_map(c):
+                # CTE row estimates are guesses; with grouping CTEs present they lead to merge
+                # joins sized for billions of rows. Hash joins are right for every join here.
+                c.execute(text("SELECT set_config('enable_mergejoin', 'off', true)"))
             key = (
                 family,
                 params["from_date"],
@@ -582,7 +729,7 @@ class SQLStatisticsQueries:
             if family == "summary":
                 # Totals come from `selected` (one row per listen) so credit joins cannot inflate
                 # plays/minutes; identities reuse the ranking keys, uncapped.
-                result.update(dict(c.execute(text(COMMON + SUMMARY), params).mappings().one()))
+                result.update(dict(c.execute(text(_common(c) + SUMMARY), params).mappings().one()))
             elif family == "heatmap":
                 # Sparse daily cells keep all-time valid; missing dates mean zero.
                 result.update(
@@ -591,7 +738,7 @@ class SQLStatisticsQueries:
                         dict(r)
                         for r in c.execute(
                             text(
-                                COMMON
+                                _common(c)
                                 + "SELECT day, round(sum(w))::bigint AS listens FROM selected "
                                 "GROUP BY day ORDER BY day"
                             ),
@@ -615,7 +762,7 @@ class SQLStatisticsQueries:
                         "share": self._share(r["listens"], included),
                         "image_url": validate_image_url(r["image_url"]),
                     }
-                    for r in c.execute(text(COMMON + COUNTRY_ARTISTS), params).mappings()
+                    for r in c.execute(text(_common(c) + COUNTRY_ARTISTS), params).mappings()
                 ]
                 self._apply_artwork(c, result["items"], "artist", params)
             elif family == "countries":
@@ -628,7 +775,7 @@ class SQLStatisticsQueries:
                     }
                     for r in c.execute(
                         text(
-                            COMMON
+                            _common(c)
                             + """
                       SELECT code, sum(weight)::float8 AS listens FROM country_values
                       GROUP BY code ORDER BY listens DESC, code
@@ -645,11 +792,11 @@ class SQLStatisticsQueries:
                 source = (
                     "genre_ranking_values" if kind == "rankings" and dimension == "genres" else None
                 )
-                common = COMMON
+                common = _common(c)
                 if kind == "rankings" and dimension in RANKING_RECOVERY:
                     # Label recovery (and unnamed-album filtering) for rankings only.
                     source, extra = RANKING_RECOVERY[dimension]
-                    common = COMMON + extra
+                    common = _common(c) + extra
                 if source and dimension == "genres":
                     # Shares use total appearances (sum to 1); coverage unchanged.
                     included = c.execute(
@@ -669,7 +816,7 @@ class SQLStatisticsQueries:
                         }
                         for r in c.execute(
                             text(
-                                COMMON + ", totals AS (" + totals_sql(dimension) + ")" + PIE_SLICES
+                                _common(c) + ", totals AS (" + totals_sql(dimension) + ")" + PIE_SLICES
                             ),
                             {**params, "included": included},
                         ).mappings()
@@ -758,7 +905,7 @@ class SQLStatisticsQueries:
         where = f" WHERE id IN (SELECT id FROM {table})" if table else ""
         return float(
             c.execute(
-                text(COMMON + f"SELECT coalesce(sum(w),0)::float8 FROM selected{where}"), params
+                text(_common(c) + f"SELECT coalesce(sum(w),0)::float8 FROM selected{where}"), params
             ).scalar_one()
         )
 
@@ -773,7 +920,7 @@ class SQLStatisticsQueries:
         extent = (
             c.execute(
                 text(
-                    COMMON
+                    _common(c)
                     + """
           , extent AS (
             SELECT CASE WHEN count(*)>0 THEN CASE
@@ -830,7 +977,7 @@ class SQLStatisticsQueries:
             raise InvalidStatisticsRequest("Range exceeds the evolution value budget")
         rows = c.execute(
             text(
-                COMMON
+                _common(c)
                 + ", totals AS ("
                 + totals_sql(dimension)
                 + """),
