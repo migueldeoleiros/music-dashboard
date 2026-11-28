@@ -8,6 +8,7 @@ import {
   MarkAreaComponent,
   MarkLineComponent,
   TooltipComponent,
+  VisualMapComponent,
 } from 'echarts/components'
 import { LabelLayout } from 'echarts/features'
 import * as echarts from 'echarts/core'
@@ -26,6 +27,7 @@ echarts.use([
   MarkAreaComponent,
   MarkLineComponent,
   TooltipComponent,
+  VisualMapComponent,
 ])
 
 export { echarts }

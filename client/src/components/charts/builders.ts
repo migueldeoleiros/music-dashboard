@@ -514,6 +514,8 @@ export function buildHeatmapOption(
       ...tooltipStyle(t),
       formatter: (p: unknown) => heatTooltip(t, (p as { value: HeatPoint }).value),
     },
+    // ECharts requires a visualMap for heatmap series. This one is inert: it only pins opacity, so the per-cell colors below stay.
+    visualMap: { show: false, type: 'continuous', min: 0, max: Math.max(1, max), dimension: 2, seriesIndex: 0, inRange: { opacity: [1, 1] } },
     grid: { top: 22, left: 32, right: 4, bottom: 2 },
     xAxis: {
       type: 'category',

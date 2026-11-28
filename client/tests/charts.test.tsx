@@ -552,7 +552,7 @@ describe('HeatmapChart', () => {
     const t = readTheme()
     const o = lastOption()
     expect(o.calendar).toBeUndefined()
-    expect(o.visualMap).toBeUndefined()
+    expect(o.visualMap).toMatchObject({ show: false }) // required by ECharts for heatmap series; inert (cell colors come from itemStyle)
     expect(o.yAxis.inverse).toBe(true)
     expect(o.series[0].itemStyle.borderRadius).toBeGreaterThan(0)
     const pts = o.series[0].data as { value: [number, number, number, string]; itemStyle: { color: string } }[]
