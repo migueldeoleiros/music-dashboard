@@ -1,0 +1,102 @@
+# Editor unlock (manual refresh)
+
+Manual refresh is protected by one shared passphrase. Every visitor sees the same controls; the
+passphrase is requested only when a protected action is clicked. Public browsing, `GET /api/refresh`
+and the worker's scheduled admission are unchanged. Artist/song search and merge are out of scope.
+
+## Behaviour
+
+1. Click refresh -> `POST /api/refresh`. Without a valid session the API answers
+   `401 {"code":"auth_required"}` **before any database work**. Only that exact response opens the
+   passphrase dialog.
+2. The dialog calls `POST /api/editor/session` `{"passphrase": "..."}`. Success sets the cookie and the
+   pending refresh is replayed exactly once. Cancel discards the pending refresh, even if a login finishes later.
+3. Nothing is retried automatically: a failed/ambiguous request, a failed login or a rejected replay shows a
+   message; check status before trying again.
+
+Error contract (all `no-store`, shape `{code, message, details}`):
+
+| Status | `code` | Meaning |
+|---|---|---|
+| 401 | `auth_required` | no/expired/invalid session (config and origin were valid) |
+| 401 | `invalid_credentials` | wrong passphrase |
+| 403 | `origin_rejected` | `Origin` is not exactly `MUSIC_EDITOR_ORIGIN` |
+| 429 | `rate_limited` | login throttled (`Retry-After: 300`) |
+| 503 | `editor_auth_unavailable` | origin/credentials missing, unreadable or invalid: manual writes disabled |
+| 503 | `unavailable` | database failure (refresh only) |
+| 404 | `not_found` | refresh disabled (fixture mode) |
+
+Cooldown responses are unchanged (`200`/`202` with `cooldown_until`).
+
+## Session
+
+Fixed 3600 s, enforced server side. Cookie `__Host-music_editor`: `Secure; HttpOnly; SameSite=Strict;
+Path=/; Max-Age=3600`, no `Domain`; it survives browser restarts until expiry. It is stateless: an HMAC
+over the expiry keyed from the signing key, the active hash and a per-process startup nonce. So **restarting
+the API, or rotating the passphrase, invalidates every browser** (rotation is the only revocation; there is
+no per-session list). Nothing logs credentials, hashes or cookies.
+
+## Origin
+
+`MUSIC_EDITOR_ORIGIN` is the explicit external origin (`https://host[:port]`, no path). Login and refresh
+require `Origin` to equal it exactly; forwarded headers are never consulted. Missing/invalid origin, hash or
+key => manual writes return `editor_auth_unavailable`.
+
+## Credentials (host)
+
+Two files in a host directory **outside the repository**, mounted read-only into the API only
+(`deploy/compose.editor-auth.yaml`, `MUSIC_EDITOR_AUTH_HOST_DIR`): `editor-passphrase.hash` (Argon2id) and
+`editor-signing.key` (independent random 32 bytes). Mounted as a directory so replaced files are what the
+API sees; the API reads them once at start.
+
+```sh
+export MUSIC_EDITOR_AUTH_HOST_DIR=/srv/music-dashboard/editor-auth   # absolute, outside the repo
+export MUSIC_EDITOR_ORIGIN=https://music.example
+export COMPOSE_FILE=compose.yaml:deploy/compose.editor-auth.yaml
+deploy/editor-auth.sh setup     # prompts twice, no echo, 12-256 characters
+deploy/editor-auth.sh rotate    # new hash AND key; recreates api, restarts web
+```
+
+The script runs the tool in the server image as root only to write files and hand them to the API uid
+(directory ends up `0500`, files `0400`, owned by uid 10001). The passphrase is never an argument or
+environment value. Rotate on suspected compromise or when a copied cookie must die.
+
+## Proxy identity and limits
+
+Chain: browser -> TLS edge -> `web` (nginx) -> `api`. The API is reachable only through `web`.
+
+- The edge must **overwrite** `X-Forwarded-For` with its peer address (see `deploy/preview/edge.conf`).
+- `web` replaces `$remote_addr` with that header only when the TCP peer is inside
+  `MUSIC_TRUSTED_PROXY_CIDR` (default `127.0.0.1/32` = trust nobody; set it to the single edge address).
+  One trusted hop (`real_ip_recursive off`). Too wide a CIDR lets clients forge identity; too narrow makes
+  all visitors share the edge's address.
+- `web` sets `X-Music-Client-IP $remote_addr` (overwriting any client value) and the API honours it only with
+  `MUSIC_TRUST_CLIENT_IP_HEADER=true` (compose sets it; valid solely because the API has no other ingress). An
+  absent/invalid value falls into one shared "unknown" bucket.
+- Login limits, all before hashing: nginx `login` zone (30 r/m, burst 5, 4 KiB body) separate from the
+  public `api` zone; API per-client 8 attempts / 5 min, aggregate 40 / 5 min (bounds attempts when identity is
+  unavailable or spoofed), 1024 tracked clients (overflow shares one bucket), 2 concurrent Argon2 verifications.
+  Foreign-origin requests are rejected first and consume nothing. The aggregate cap means a flood can lock the
+  passphrase out for up to 5 minutes; public browsing is unaffected.
+- State is in-process: **run exactly one API process/replica** (a restart resets the limits and sessions).
+
+## Rollback
+
+An older API image has an open `POST /api/refresh`. Before restoring one, block only that route at the
+outermost proxy, e.g. in the edge server block:
+
+```nginx
+location = /api/refresh { limit_except GET { deny all; } proxy_pass http://web:8080; }
+```
+
+Reload, restore the older API, and lift the block only after the guarded API is back. GET status and
+browsing keep working throughout. The credential files can stay in place.
+
+## Local HTTPS preview and verification
+
+`deploy/preview/preview.sh` builds an isolated stack (project `md-editor-preview`, own volumes, network
+`10.213.77.0/24`, synthetic seed data, worker in fixture mode so no upstream calls) behind a TLS edge on
+`https://localhost:18443` (loopback only; no plain-HTTP port). State and the local CA live in
+`~/.local/share/music-dashboard-editor-preview`; import only `certs/ca.pem` into the browser/OS to trust it
+(or accept the warning). `deploy/preview/verify_https.py` exercises the real chain with disposable
+passphrases (cookie flags, origin, rotation, restart, throttling with spoofed headers, no secrets in logs).

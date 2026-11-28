@@ -224,7 +224,7 @@ LB pages are timestamp-only, nondeterministic ties, count <=1000 and one exclusi
 A full page ending at T must refetch `max_ts=T+1` to clear T before progressing to `max_ts=T`.
 Full all-T responses are ambiguous and require authenticated export reconcile, never a false
 complete checkpoint. Incremental sync runs only through the unified refresh request (hourly automatic admission or
-`POST /api/refresh`; see `docs/public-refresh.md`), 72-hour overlap (configurable).
+`POST /api/refresh`, which needs the editor unlock; see `docs/public-refresh.md` and `docs/editor-unlock.md`), 72-hour overlap (configurable).
 Weekly full export reconcile repairs arbitrary old imports, edits, deletions and remaps.
 Use advisory locking, durable checkpoints, bounded retries/backoff.
 

@@ -1,0 +1,12 @@
+# Enables manual-refresh unlock. Use with the base file:
+#   docker compose -f compose.yaml -f deploy/compose.editor-auth.yaml up -d
+# (or COMPOSE_FILE=compose.yaml:deploy/compose.editor-auth.yaml). Without this file the API has no
+# credentials and manual refresh stays disabled (fail closed).
+services:
+  api:
+    environment:
+      MUSIC_EDITOR_AUTH_DIR: /run/editor-auth
+      MUSIC_EDITOR_ORIGIN: ${MUSIC_EDITOR_ORIGIN:?Set the external https origin, e.g. https://music.example}
+    volumes:
+      # A directory (not single files) so atomically replaced files are always what the API sees.
+      - ${MUSIC_EDITOR_AUTH_HOST_DIR:?Set a host directory outside the repository}:/run/editor-auth:ro

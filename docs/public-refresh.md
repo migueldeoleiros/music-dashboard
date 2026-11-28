@@ -8,8 +8,9 @@ separate worker job.
 ## Admission
 
 - `POST /api/refresh` calls `public_refresh_request()` in its own transaction (first statement
-  `SET TRANSACTION READ WRITE`; the API role defaults to read-only). The endpoint is open: there is no
-  origin or caller check. The **only guard is the cooldown**.
+  `SET TRANSACTION READ WRITE`; the API role defaults to read-only). Since the editor unlock
+  ([editor-unlock](editor-unlock.md)) the endpoint requires an unlocked session and the configured
+  `Origin`, checked **before** the engine is acquired; the cooldown remains the second guard.
 - Policy is fixed in the function (callers cannot choose it): **10 minute cooldown** counted from admission,
   15 minute pending TTL. A request arriving while one is pending/running/deferred coalesces onto it and
   never extends its cooldown or expiry. Otherwise it is rejected as cooling down until `cooldown_until`.
@@ -17,8 +18,8 @@ separate worker job.
   has function execution only, no access to the request table. Functions are `SECURITY DEFINER`, pin
   `search_path`, and EXECUTE is revoked from `PUBLIC`.
 - `GET /api/refresh` reads the shared current/last request (`public_refresh_status()`). Responses are
-  non-cacheable. This is a shared button, not per-visitor auth or a private queue. Anyone can trigger one
-  sync per 10 minutes (accepted).
+  non-cacheable. This is a shared button, not a private queue. Anyone holding the shared passphrase can trigger one
+  sync per 10 minutes (accepted) once unlocked. The hourly worker admission is not gated.
 
 ## Automatic hourly refresh
 
@@ -45,7 +46,8 @@ Worker fixture mode must never be disabled merely to test the button. The upstre
 
 ## UI
 
-The UI remembers the admitted UUID in session storage, polls active requests, and reloads chart queries
+The button is visible to everyone; clicking it attempts the POST and only an `auth_required` response opens the
+passphrase dialog (the pending click replays once after unlock). The UI remembers the admitted UUID in session storage, polls active requests, and reloads chart queries
 when that UUID succeeds. If another shared request replaces it, the UI says so. The cooldown display follows
 `cooldown_until`. A transport failure during admission may have queued work; the UI checks status before
 offering retry and never retries POST automatically.
@@ -54,7 +56,8 @@ offering retry and never retries POST automatically.
 
 Schema: downgrade `0008` to `0007` restores the 300 s function and removes the writer grant (stop the
 worker first). To stop automatic refresh without a downgrade, set `MUSIC_REFRESH_AUTO_INTERVAL_SECONDS` very
-large or stop the worker; the button remains governed by cooldown.
+large or stop the worker; the button remains governed by cooldown and the unlock. Rolling back to an API without the unlock reopens the
+POST; block it at the proxy first (see [editor-unlock](editor-unlock.md#rollback)).
 
 ## Verification boundaries
 

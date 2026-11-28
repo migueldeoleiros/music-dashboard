@@ -13,6 +13,7 @@ Open http://127.0.0.1:8080 once the stack is running.
 - [Development](docs/development.md)
 - [How the data is counted](docs/architecture.md#statistics-date-and-display-semantics-t-005t-006-constraints)
 - [Deployment and backups](docs/deployment.md)
+- [Editor unlock for manual refresh](docs/editor-unlock.md)
 
 The dashboard has no login. If you publish it, anyone can see the stats. Deletes on ListenBrainz aren't automatically reflected here.
 

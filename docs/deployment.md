@@ -66,8 +66,11 @@ server {
 ```
 
 Caveats: the container nginx throttles by `$binary_remote_addr`, which behind a host proxy
-is the proxy/gateway address, so all visitors share one 10 r/s bucket; throttle at the host
-proxy too or add real-IP handling after review. Only GET statistics and health exist (no admin
+is the proxy/gateway address, so all visitors share one 10 r/s bucket. Set
+`MUSIC_TRUSTED_PROXY_CIDR` to the single proxy address and have the proxy overwrite `X-Forwarded-For`
+(add `proxy_set_header X-Forwarded-For $remote_addr;` and `Host $http_host`) so real client addresses
+are used; see [editor-unlock](editor-unlock.md#proxy-identity-and-limits). Manual refresh additionally needs
+the editor passphrase setup and `MUSIC_EDITOR_ORIGIN` from that document, or it stays disabled. Only GET statistics and health exist (no admin
 routes), but the dashboard is public and aggregates can reveal listening patterns.
 Publish only after real-data and browser checks; no DNS/TLS step is performed by this repo.
 
