@@ -168,6 +168,23 @@ def test_client_identity_peer_matrix():
     assert auth.client_identity(Request({"type": "http", "headers": [], "client": None})) is None
 
 
+def test_mapped_address_and_bad_cidrs_do_not_widen_trust(monkeypatch):
+    from music_dashboard.config import settings
+    from music_dashboard.editor_auth import load_editor_auth
+
+    monkeypatch.setattr(settings, "editor_auth_dir", None)
+    monkeypatch.setattr(settings, "trusted_proxy_peers", "10.0.0.5/24, garbage, 10.0.0.5/32")
+    auth = load_editor_auth()
+    assert auth.trusted_peers == (ipaddress.ip_network("10.0.0.5/32"),)  # host-bit CIDR dropped
+
+    def req(peer):
+        headers = [(b"x-music-client-ip", b"203.0.113.7")]
+        return Request({"type": "http", "headers": headers, "client": (peer, 1)})
+
+    assert auth.client_identity(req("::ffff:10.0.0.5")) == "::ffff:10.0.0.5"
+    assert auth.client_identity(req("10.0.0.5")) == "203.0.113.7"
+
+
 def test_untrusted_header_is_ignored(editor):
     for _ in range(8):
         login(editor, "wrong passphrase value", **{"X-Music-Client-IP": "203.0.113.9"})

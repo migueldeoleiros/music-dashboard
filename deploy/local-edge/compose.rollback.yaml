@@ -1,0 +1,10 @@
+# Rollback guard: layered by `local-edge.sh guard`. Closes EVERY ingress that could reach a manual
+# refresh POST while an API image without editor auth runs: the plain loopback HTTP port is
+# unpublished and the TLS edge refuses non-GET on /api/refresh.
+services:
+  web:
+    ports: !override []
+  edge:
+    volumes: !override
+      - ./deploy/local-edge/edge-readonly-refresh.conf:/etc/nginx/conf.d/default.conf:ro
+      - ${EDGE_CERT_DIR:?}:/certs:ro

@@ -217,9 +217,14 @@ def valid_argon2id_hash(candidate: str) -> bool:
     return False
 
 
+MAX_CREDENTIAL_FILE_BYTES = 4096
+
+
 def _read(path: Path) -> bytes | None:
     try:
-        return path.read_bytes()
+        with path.open("rb") as handle:
+            data = handle.read(MAX_CREDENTIAL_FILE_BYTES + 1)
+        return data if len(data) <= MAX_CREDENTIAL_FILE_BYTES else None
     except OSError:
         return None
 
@@ -234,7 +239,7 @@ def load_editor_auth() -> EditorAuth:
         raw_key = _read(base / KEY_FILE)
         if raw_hash is not None:
             try:
-                candidate = raw_hash.decode("ascii").strip()
+                candidate = raw_hash.decode("ascii").removesuffix("\n")
             except UnicodeDecodeError:
                 candidate = ""
             password_hash = candidate if valid_argon2id_hash(candidate) else None
@@ -247,9 +252,9 @@ def load_editor_auth() -> EditorAuth:
     peers = []
     for item in settings.trusted_proxy_peers.split(","):
         try:
-            peers.append(ipaddress.ip_network(item.strip(), strict=False)) if item.strip() else None
+            peers.append(ipaddress.ip_network(item.strip())) if item.strip() else None
         except ValueError:
-            continue  # an invalid entry trusts nobody
+            continue  # invalid or host-bit CIDRs trust nobody (never silently widened)
     return EditorAuth(origin, password_hash, signing_key, trusted_peers=tuple(peers))
 
 

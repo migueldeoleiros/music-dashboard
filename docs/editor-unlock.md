@@ -91,15 +91,23 @@ Chain: browser -> TLS edge -> `web` (nginx) -> `api`.
 
 ## Rollback
 
-An older API image has an open `POST /api/refresh`. Before restoring one, block only that route at the
-outermost proxy, e.g. in the edge server block:
+An older API image has an open `POST /api/refresh`, so every ingress must be closed before restoring one.
+On the local-edge stack that means both the TLS edge and the plain loopback HTTP port of `web`:
 
-```nginx
-location = /api/refresh { limit_except GET { deny all; } proxy_pass http://web:8080; }
+```sh
+export STACK_ENV_FILE=<stack .env> EDGE_CERT_DIR=<certs dir>
+deploy/local-edge/local-edge.sh guard      # unpublishes the plain port; edge answers 403 to non-GET /api/refresh
+# retag the pre-change images (md-live-server:pre-* / md-live-web:pre-*) to :local / :latest, then
+docker compose up -d --no-deps --force-recreate api web   # same COMPOSE_* env as local-edge.sh; keep volumes
 ```
 
-Reload, restore the older API, and lift the block only after the guarded API is back. GET status and
-browsing keep working throughout. The credential files can stay in place.
+GET status and browsing keep working throughout. Lift the guard (`local-edge.sh unguard`) only after a
+guarded API is running again. The credential files can stay in place. Other deployments: apply the same
+`location = /api/refresh { limit_except GET HEAD { deny all; } }` at every proxy and publish no other path.
+
+`deploy/local-edge` attaches fixed addresses (`10.213.77.0/24`) to the stack's default network. Check
+that the network does not already use another subnet (`docker network inspect <project>_default`); if it
+does, stop the stack's containers (never the volumes), remove only that empty network and run `up` again.
 
 ## Local HTTPS preview and verification
 

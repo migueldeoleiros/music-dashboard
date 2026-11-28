@@ -166,7 +166,14 @@ def test_scheduled_worker_admission_does_not_depend_on_editor_auth():
         for p in root.rglob("*.py")
         if "editor_auth" in p.read_text()
         and p.name
-        not in {"editor_auth.py", "editor_auth_tool.py", "refresh.py", "editor.py", "config.py"}
+        not in {
+            "editor_auth.py",
+            "editor_auth_tool.py",
+            "refresh.py",
+            "editor.py",
+            "config.py",
+            "app.py",
+        }
     ]
     assert offenders == []
 
@@ -194,6 +201,11 @@ GOOD = "$argon2id$v=19$m=8,t=1,p=1$c29tZXNhbHRzYWx0$aGFzaGhhc2hoYXNoaGFzaA"
         "$argon2id$v=19$m=8,t=1,p=1$c2hvcnQ$aGFzaGhhc2hoYXNoaGFzaA",  # salt < 8 bytes
         "$argon2id$v=19$m=8,t=1,p=1$c29tZXNhbHRzYWx0$c2hvcnQ",  # hash < 16 bytes
         "$argon2id$v=19$m=8,t=1,p=1$c29t!XNhbHRzYWx0$aGFzaGhhc2hoYXNoaGFzaA",  # bad base64
+        "$argon2id$v=19$m=8,t=1,p=1$c29tZXNhbHRzYWx0$aGFzaGhhc2hoYXNoaGFzaA==",  # padding
+        "$argon2id$v=19$m=8,t=1,p=1$c29tZXNhbHRzYWx0$aGFzaGhhc2hoYXNoaGFzaA\n\n",  # trailing data
+        " $argon2id$v=19$m=8,t=1,p=1$c29tZXNhbHRzYWx0$aGFzaGhhc2hoYXNoaGFzaA",  # leading space
+        "$argon2id$v=19$m=8,t=1,p=1$c29tZXNhbHRzYWx0$aGFzaGhhc2hoYXNoaGFzaA\u00e9",  # unicode
+        "$argon2id$v=19$m=8,t=1,p=1$c29tZXNhbHRzYWx0$" + "A" * 5000,  # oversize file
     ],
 )
 def test_malformed_argon2_hash_is_unavailable(editor, monkeypatch, stored):
@@ -208,7 +220,19 @@ def test_well_formed_argon2_hash_is_accepted(editor, monkeypatch):
     assert configure(monkeypatch, editor.directory).available
 
 
-def test_unavailable_auth_answers_503_not_prompt(editor, monkeypatch):
+def test_unavailable_auth_answers_503_on_both_routes(editor, monkeypatch):
+    from fastapi.testclient import TestClient
+
+    from music_dashboard.app import app
+
     (editor.directory / HASH_FILE).chmod(0o600)
-    (editor.directory / HASH_FILE).write_text("$argon2id$v=19$m=8,t=1,p=1$c29tZXNhbHRzYWx0")
-    assert not configure(monkeypatch, editor.directory).available
+    (editor.directory / HASH_FILE).write_text("$argon2id$v=19$m=8,t=1,p=1$c29tZXNhbHRzYWx0$x$extra")
+    monkeypatch.setattr(settings, "editor_auth_dir", str(editor.directory))
+    monkeypatch.setattr(settings, "editor_origin", "https://music.test")
+    monkeypatch.setattr(settings, "fixture_mode", False)
+    editor_auth.editor_auth.cache_clear()
+    web = TestClient(app, base_url="https://music.test")
+    for path, body in (("/api/editor/session", {"passphrase": "x"}), ("/api/refresh", None)):
+        res = web.post(path, json=body, headers={"Origin": "https://music.test"})
+        assert res.status_code == 503 and res.json()["code"] == "editor_auth_unavailable"
+        assert res.headers["cache-control"] == "no-store"

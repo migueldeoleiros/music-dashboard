@@ -1,8 +1,10 @@
 """Checks against the real md-live HTTPS edge (edge -> web -> api -> db). Never refreshes anything.
 
-Safety: no authenticated POST /api/refresh is ever sent (a valid session would enqueue a real
-refresh request), the worker is never touched, and only disposable generated passphrases are used
-(rotated twice, which recreates the API). Rotate back afterwards with
+Safety: no POST /api/refresh with a CURRENT valid session is ever sent (it would enqueue a real
+refresh request) and the worker is never touched. Cookies minted before a restart/rotation are
+replayed to prove they are refused; if that invariant regressed, such a request could be admitted,
+so run this only while the worker is stopped. Only disposable passphrases are used (the API is
+recreated several times). Rotate back afterwards with
 `deploy/local-edge/local-edge.sh passphrase rotate` (keyring via agent-secrets). Run:
     STACK_ENV_FILE=... EDGE_CERT_DIR=... server/.venv/bin/python deploy/local-edge/verify_https.py
 """
@@ -152,11 +154,15 @@ print(codes)""")
     proxy = [r for r in burst if kind(r) == "proxy"]
     check("proxy: fast login burst is cut by nginx (429, Retry-After 60), no 5xx", len(proxy) >= 5 and all(r.status_code < 500 for r in burst), [(r.status_code, kind(r)) for r in burst if r.status_code == 429][:3])
     check("proxy 429 on login: API JSON shape + no-store", all(no_store_json(r, "rate_limited") for r in proxy), [dict(r.headers) for r in proxy[:1]])
-    big = c.post("/api/editor/session", content=b'{"passphrase":"' + b"a" * 6000 + b'"}', headers={"Origin": ORIGIN, "Content-Type": "application/json"})
+    fresh = client()  # cookie-free client for denial probes
+    big = fresh.post("/api/editor/session", content=b'{"passphrase":"' + b"a" * 6000 + b'"}', headers={"Origin": ORIGIN, "Content-Type": "application/json"})
     time.sleep(3)
     check("proxy 413 on login: JSON + no-store", big.status_code == 413 and no_store_json(big, "payload_too_large"), (big.status_code, dict(big.headers)))
     time.sleep(3)
-    big2 = c.post("/api/refresh", content=b"a" * 6000, headers={"Origin": ORIGIN})
+    huge = fresh.post("/api/editor/session", content=b"a" * 20000, headers={"Origin": ORIGIN})
+    check("edge 413 (>8 KiB): JSON + no-store", huge.status_code == 413 and no_store_json(huge, "payload_too_large"), huge.status_code)
+    time.sleep(3)
+    big2 = fresh.post("/api/refresh", content=b"a" * 6000, headers={"Origin": ORIGIN})
     check("oversize POST /api/refresh -> never admitted", big2.status_code in (401, 403, 413), big2.status_code)
     # F. public budget unaffected while login is limited, and public flood gets no-store proxy 429
     time.sleep(5)

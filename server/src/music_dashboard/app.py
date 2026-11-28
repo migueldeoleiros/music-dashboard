@@ -1,14 +1,26 @@
 import importlib
 import pkgutil
+from collections.abc import AsyncIterator
+from contextlib import asynccontextmanager
 from typing import Any
 
 from fastapi import FastAPI, HTTPException, Request
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
 
+from music_dashboard.editor_auth import editor_auth
 from music_dashboard.presentation.api import routes
 
-app = FastAPI(title="Music Dashboard", version="1.0.0", docs_url=None, redoc_url=None)
+
+@asynccontextmanager
+async def lifespan(_: FastAPI) -> AsyncIterator[None]:
+    editor_auth()  # load and validate credentials once, before any request is accepted
+    yield
+
+
+app = FastAPI(
+    title="Music Dashboard", version="1.0.0", docs_url=None, redoc_url=None, lifespan=lifespan
+)
 
 # Each module exports router: adding a module never edits this shared registry.
 for module in sorted(pkgutil.iter_modules(routes.__path__), key=lambda item: item.name):
