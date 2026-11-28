@@ -1,0 +1,27 @@
+{
+  "status": 200,
+  "headers": {
+    "Cache-Control": "no-store"
+  },
+  "body": {
+    "artist_key": "056e4f3e-d505-4dad-8ec1-d04f521cbb56",
+    "resolved_from": "name:daft punk",
+    "year": 2026,
+    "years": [
+      2025,
+      2026
+    ],
+    "timezone": "UTC",
+    "week_starts_on": "monday",
+    "cells": [
+      {
+        "day": "2026-01-05",
+        "listens": 3
+      },
+      {
+        "day": "2026-01-06",
+        "listens": 1
+      }
+    ]
+  }
+}

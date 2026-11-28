@@ -1,0 +1,14 @@
+{
+  "note": "details[0] = target's current root; server never re-targets",
+  "status": 409,
+  "headers": {
+    "Cache-Control": "no-store"
+  },
+  "body": {
+    "code": "target_not_canonical",
+    "message": "Target is already merged into another artist",
+    "details": [
+      "e8a1cf0d-0a41-4d07-bb4f-e5a6a4b1a001"
+    ]
+  }
+}

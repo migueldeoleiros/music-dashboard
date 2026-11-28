@@ -1,0 +1,11 @@
+{
+  "status": 404,
+  "headers": {
+    "Cache-Control": "no-store"
+  },
+  "body": {
+    "code": "artist_not_found",
+    "message": "Artist not found",
+    "details": []
+  }
+}

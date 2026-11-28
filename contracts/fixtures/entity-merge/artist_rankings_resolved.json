@@ -1,0 +1,28 @@
+{
+  "note": "items[1].key is a Grouped 3-element id-less key (§12.2): name:[\"\", title fold, canonical key]",
+  "status": 200,
+  "headers": {
+    "Cache-Control": "no-store"
+  },
+  "body": {
+    "dimension": "albums",
+    "artist_key": "056e4f3e-d505-4dad-8ec1-d04f521cbb56",
+    "resolved_from": "name:daft punk",
+    "items": [
+      {
+        "key": "7a5e0d3c-2b62-4f6c-9d0e-6a2b9a3b1c01",
+        "label": "Discovery",
+        "listens": 900,
+        "image_url": null
+      },
+      {
+        "key": "name:[\"\", \"homework\", \"056e4f3e-d505-4dad-8ec1-d04f521cbb56\"]",
+        "label": "Homework",
+        "listens": 40,
+        "image_url": null
+      }
+    ],
+    "next_cursor": "c3RhbGUtZml4dHVyZS1jdXJzb3I",
+    "generation": "412:97:8"
+  }
+}

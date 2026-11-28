@@ -1,0 +1,78 @@
+{
+  "note": "GET /api/merges/artists/candidates?source_key=name:daft%20punk&q=daft",
+  "status": 200,
+  "headers": {
+    "Cache-Control": "no-store"
+  },
+  "body": {
+    "items": [
+      {
+        "key": "056e4f3e-d505-4dad-8ec1-d04f521cbb56",
+        "label": "Daft Punk",
+        "kind": "mbid",
+        "mbid": "056e4f3e-d505-4dad-8ec1-d04f521cbb56",
+        "listens": 4210,
+        "alternate_labels": [
+          "Daft Punk feat. Pharrell Williams"
+        ],
+        "matched_alias": null,
+        "match": "exact",
+        "country": "FR",
+        "genres": [
+          "electronic",
+          "house",
+          "disco"
+        ],
+        "sample_albums": [
+          "Discovery",
+          "Random Access Memories"
+        ],
+        "first_year": 2019,
+        "last_year": 2026,
+        "group_size": 1,
+        "image_url": "/artwork/3f2a9c1e5b7d4e60a1b2c3d4e5f60718.webp"
+      },
+      {
+        "key": "e8a1cf0d-0a41-4d07-bb4f-e5a6a4b1a001",
+        "label": "Daft Punk (live)",
+        "kind": "mbid",
+        "mbid": "e8a1cf0d-0a41-4d07-bb4f-e5a6a4b1a001",
+        "listens": 37,
+        "alternate_labels": [
+          "Daft Punk Live"
+        ],
+        "matched_alias": "Punk Daft",
+        "match": "word_prefix",
+        "country": null,
+        "genres": [],
+        "sample_albums": [
+          "Alive 2007"
+        ],
+        "first_year": 2021,
+        "last_year": 2024,
+        "group_size": 2,
+        "image_url": null
+      },
+      {
+        "key": "name:daft punx",
+        "label": "Daft Punx",
+        "kind": "name",
+        "mbid": null,
+        "listens": 3,
+        "alternate_labels": [],
+        "matched_alias": null,
+        "match": "fuzzy",
+        "country": null,
+        "genres": [],
+        "sample_albums": [],
+        "first_year": 2023,
+        "last_year": 2023,
+        "group_size": 1,
+        "image_url": null
+      }
+    ],
+    "truncated": false,
+    "search_mode": "fuzzy",
+    "mapping_version": "7"
+  }
+}

@@ -1,0 +1,20 @@
+{
+  "note": "POST /api/merges/artists body: {source_key,target_key,preview_token,mapping_version:'7',idempotency_key,display_name_from?,display_image_from?}",
+  "status": 201,
+  "headers": {
+    "Cache-Control": "no-store"
+  },
+  "body": {
+    "operation_id": 12,
+    "source_key": "name:daft punk",
+    "target_key": "056e4f3e-d505-4dad-8ec1-d04f521cbb56",
+    "canonical_key": "056e4f3e-d505-4dad-8ec1-d04f521cbb56",
+    "mapping_version": "8",
+    "replayed": false,
+    "status": "active",
+    "display_name_from": "target",
+    "display_image_from": "target",
+    "display_name_key": "056e4f3e-d505-4dad-8ec1-d04f521cbb56",
+    "display_image_key": "056e4f3e-d505-4dad-8ec1-d04f521cbb56"
+  }
+}

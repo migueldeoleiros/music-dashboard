@@ -1,0 +1,12 @@
+{
+  "note": "graph version moved, token expired/forged/rotated",
+  "status": 409,
+  "headers": {
+    "Cache-Control": "no-store"
+  },
+  "body": {
+    "code": "stale_preview",
+    "message": "Preview is stale; preview again",
+    "details": []
+  }
+}

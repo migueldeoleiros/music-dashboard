@@ -1,0 +1,12 @@
+{
+  "note": "existing 409 (see contracts/artist-history.md); after any graph change; client replaces pages and refetches summary",
+  "status": 409,
+  "headers": {
+    "Cache-Control": "no-store"
+  },
+  "body": {
+    "code": "invalid_request",
+    "message": "Pagination changed; reload",
+    "details": []
+  }
+}

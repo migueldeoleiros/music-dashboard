@@ -1,0 +1,11 @@
+{
+  "status": 409,
+  "headers": {
+    "Cache-Control": "no-store"
+  },
+  "body": {
+    "code": "idempotency_conflict",
+    "message": "Idempotency key was used for a different request",
+    "details": []
+  }
+}

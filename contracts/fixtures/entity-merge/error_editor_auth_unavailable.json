@@ -1,0 +1,12 @@
+{
+  "note": "no prompt",
+  "status": 503,
+  "headers": {
+    "Cache-Control": "no-store"
+  },
+  "body": {
+    "code": "editor_auth_unavailable",
+    "message": "Editing is unavailable",
+    "details": []
+  }
+}

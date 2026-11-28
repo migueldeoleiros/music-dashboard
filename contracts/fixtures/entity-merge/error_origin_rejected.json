@@ -1,0 +1,11 @@
+{
+  "status": 403,
+  "headers": {
+    "Cache-Control": "no-store"
+  },
+  "body": {
+    "code": "origin_rejected",
+    "message": "Request origin is not allowed",
+    "details": []
+  }
+}

@@ -1,0 +1,12 @@
+{
+  "note": "index backfill incomplete; known-not-committed; artist pages unaffected",
+  "status": 503,
+  "headers": {
+    "Cache-Control": "no-store"
+  },
+  "body": {
+    "code": "search_unavailable",
+    "message": "Artist search is not ready",
+    "details": []
+  }
+}

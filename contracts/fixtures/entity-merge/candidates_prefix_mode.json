@@ -1,0 +1,40 @@
+{
+  "note": "degraded mode (no pg_trgm): only exact/prefix/word_prefix matches; truncated may be true on an underfilled page",
+  "status": 200,
+  "headers": {
+    "Cache-Control": "no-store"
+  },
+  "body": {
+    "items": [
+      {
+        "key": "056e4f3e-d505-4dad-8ec1-d04f521cbb56",
+        "label": "Daft Punk",
+        "kind": "mbid",
+        "mbid": "056e4f3e-d505-4dad-8ec1-d04f521cbb56",
+        "listens": 4210,
+        "alternate_labels": [
+          "Daft Punk feat. Pharrell Williams"
+        ],
+        "matched_alias": null,
+        "match": "exact",
+        "country": "FR",
+        "genres": [
+          "electronic",
+          "house",
+          "disco"
+        ],
+        "sample_albums": [
+          "Discovery",
+          "Random Access Memories"
+        ],
+        "first_year": 2019,
+        "last_year": 2026,
+        "group_size": 1,
+        "image_url": "/artwork/3f2a9c1e5b7d4e60a1b2c3d4e5f60718.webp"
+      }
+    ],
+    "truncated": true,
+    "search_mode": "prefix",
+    "mapping_version": "7"
+  }
+}
