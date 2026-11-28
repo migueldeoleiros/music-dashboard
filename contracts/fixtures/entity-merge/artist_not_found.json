@@ -4,7 +4,7 @@
     "Cache-Control": "no-store"
   },
   "body": {
-    "code": "artist_not_found",
+    "code": "invalid_request",
     "message": "Artist not found",
     "details": []
   }
