@@ -1,7 +1,9 @@
 """Editor unlock route: flags, no-store, origin/availability/throttle ordering. No database."""
 
+import ipaddress
 import threading
 
+from fastapi import Request
 from fastapi.testclient import TestClient
 
 from music_dashboard.app import app
@@ -9,10 +11,12 @@ from music_dashboard.editor_auth import COOKIE_NAME, SESSION_SECONDS, EditorAuth
 
 ORIGIN = "https://music.test"
 client = TestClient(app, base_url=ORIGIN)
+PROXY_PEER = "10.213.77.11"
+proxied = TestClient(app, base_url=ORIGIN, client=(PROXY_PEER, 50000))
 
 
 def login(editor, passphrase=None, **headers):
-    return client.post(
+    return (proxied if "X-Music-Client-IP" in headers else client).post(
         "/api/editor/session",
         json={"passphrase": editor.passphrase if passphrase is None else passphrase},
         headers={"Origin": ORIGIN, **headers},
@@ -126,7 +130,7 @@ def test_bad_bodies_are_rejected_without_echo(editor):
 
 
 def test_trusted_header_identity_buckets_clients_separately(editor):
-    editor.auth.trust_client_ip_header = True
+    editor.auth.trusted_peers = (ipaddress.ip_network(PROXY_PEER + "/32"),)
     for _ in range(8):
         assert (
             login(
@@ -139,6 +143,29 @@ def test_trusted_header_identity_buckets_clients_separately(editor):
     # Garbage identity falls into the shared unknown bucket, never an arbitrary key.
     assert login(editor, "x" * 12, **{"X-Music-Client-IP": "../../etc"}).status_code == 401
     assert set(editor.auth.throttle._clients) == {"203.0.113.1", "203.0.113.2", "unknown"}
+
+
+def test_header_ignored_unless_peer_is_trusted_proxy(editor):
+    editor.auth.trusted_peers = (ipaddress.ip_network("10.213.77.99/32"),)  # not our peer
+    for _ in range(8):
+        login(editor, "wrong passphrase value", **{"X-Music-Client-IP": "203.0.113.9"})
+    assert login(editor, "x" * 12, **{"X-Music-Client-IP": "203.0.113.10"}).status_code == 429
+
+
+def test_client_identity_peer_matrix():
+    auth = EditorAuth(
+        "https://m.test", None, b"k", trusted_peers=(ipaddress.ip_network("10.0.0.5/32"),)
+    )
+
+    def req(peer, header=None):
+        headers = [(b"x-music-client-ip", header.encode())] if header else []
+        return Request({"type": "http", "headers": headers, "client": (peer, 1)})
+
+    assert auth.client_identity(req("10.0.0.5", "203.0.113.7")) == "203.0.113.7"
+    assert auth.client_identity(req("10.0.0.5")) is None  # trusted peer, no header
+    assert auth.client_identity(req("10.0.0.5", "bogus")) is None
+    assert auth.client_identity(req("10.0.0.6", "203.0.113.7")) == "10.0.0.6"  # other container
+    assert auth.client_identity(Request({"type": "http", "headers": [], "client": None})) is None
 
 
 def test_untrusted_header_is_ignored(editor):

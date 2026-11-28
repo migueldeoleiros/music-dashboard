@@ -37,7 +37,7 @@ def editor(tmp_path, monkeypatch):
     editor_auth_tool.store(tmp_path, passphrase)
     monkeypatch.setattr(settings, "editor_auth_dir", str(tmp_path))
     monkeypatch.setattr(settings, "editor_origin", ORIGIN)
-    monkeypatch.setattr(settings, "trust_client_ip_header", False)
+    monkeypatch.setattr(settings, "trusted_proxy_peers", "")
     editor_auth.editor_auth.cache_clear()
     editor_auth.editor_auth().hasher = cheap_hasher()
     yield Editor(tmp_path, passphrase)

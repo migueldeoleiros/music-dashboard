@@ -26,8 +26,10 @@ Error contract (all `no-store`, shape `{code, message, details}`):
 | 503 | `unavailable` | database failure (refresh only) |
 | 404 | `not_found` | refresh disabled (fixture mode) |
 
-The web proxy can also answer `429` (login/api zones) or `413` (body over 4 KiB) itself, with nginx's own
-body and without `no-store`; clients treat any non-`auth_required` failure as final.
+The web proxy can also answer `429` (login/api zones) or `413` (body over 4 KiB) itself. Those use the API
+error shape (`rate_limited` with `Retry-After: 60`, `payload_too_large`) and `Cache-Control: no-store`; they
+are told apart from API throttling by `Retry-After: 60` (API: `300`). Clients treat any non-`auth_required`
+failure as final.
 
 Cooldown responses are unchanged (`200`/`202` with `cooldown_until`).
 
@@ -66,17 +68,20 @@ environment value. Rotate on suspected compromise or when a copied cookie must d
 
 ## Proxy identity and limits
 
-Chain: browser -> TLS edge -> `web` (nginx) -> `api`. The API is reachable only through `web`.
+Chain: browser -> TLS edge -> `web` (nginx) -> `api`.
 
 - The edge must **overwrite** `X-Forwarded-For` with its peer address (see `deploy/preview/edge.conf`).
 - `web` replaces `$remote_addr` with that header only when the TCP peer is inside
   `MUSIC_TRUSTED_PROXY_CIDR` (default `127.0.0.1/32` = trust nobody; set it to the single edge address).
   One trusted hop (`real_ip_recursive off`). Too wide a CIDR lets clients forge identity; too narrow makes
   all visitors share the edge's address.
-- `web` sets `X-Music-Client-IP $remote_addr` (overwriting any client value) and the API honours it only with
-  `MUSIC_TRUST_CLIENT_IP_HEADER=true` (compose sets it; valid solely because the API has no other ingress). An
-  API ingress is the compose network, so other containers on it could send the header; none do, and the
-  aggregate cap bounds attempts regardless. An absent/invalid value falls into one shared "unknown" bucket.
+- `web` sets `X-Music-Client-IP $remote_addr` (overwriting any client value). The API honours it **only when
+  the TCP peer address is inside `MUSIC_TRUSTED_PROXY_PEERS`** (comma-separated CIDRs; the web proxy's own
+  address, pinned by `deploy/local-edge` and `deploy/preview` overlays at `10.213.77.11/32`). From any other
+  peer (another container on the compose network) the header is ignored and the peer address is the identity.
+  Default empty = trust nobody: every visitor then shares the proxy's bucket (fails safe, less fair). A
+  trusted peer with an absent/invalid header falls into one shared "unknown" bucket. Invalid CIDR entries
+  trust nobody.
 - Login limits, all before hashing: nginx `login` zone (30 r/m, burst 5, 4 KiB body) separate from the
   public `api` zone; API per-client 8 attempts / 5 min, aggregate 40 / 5 min (bounds attempts when identity is
   unavailable or spoofed), 1024 tracked clients (overflow shares one bucket), 2 concurrent Argon2 verifications.
@@ -104,3 +109,10 @@ browsing keep working throughout. The credential files can stay in place.
 `~/.local/share/music-dashboard-editor-preview`; import only `certs/ca.pem` into the browser/OS to trust it
 (or accept the warning). `deploy/preview/verify_https.py` exercises the real chain with disposable
 passphrases (cookie flags, origin, rotation, restart, throttling with spoofed headers, no secrets in logs).
+
+## Stored hash validation
+
+At start the API accepts only a full Argon2id PHC string: `$argon2id$v=19$m,t,p$salt$hash` (all six
+fields, salt >= 8 bytes, hash >= 16 bytes, valid base64), with `t` 1-10, `p` 1-16, `8p <= m <= 131072` KiB, and
+the library must be able to run it. Anything else (including extra fields) leaves editor auth
+unavailable: `POST /api/refresh` and the login answer `503 editor_auth_unavailable`; public reads continue.

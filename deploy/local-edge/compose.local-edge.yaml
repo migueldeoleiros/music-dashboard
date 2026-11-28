@@ -4,8 +4,13 @@
 services:
   web:
     build: {network: host}  # build-time downloads only (this host's bridge DNS is broken)
+    networks:
+      default:
+        ipv4_address: 10.213.77.11  # fixed so the API can trust exactly this peer
   api:
     build: {network: host}
+    environment:
+      MUSIC_TRUSTED_PROXY_PEERS: 10.213.77.11/32  # exactly the web proxy
   worker:
     build: {network: host}
   edge:

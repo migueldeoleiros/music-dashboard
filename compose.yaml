@@ -42,8 +42,9 @@ services:
       MUSIC_FIXTURE_MODE: ${MUSIC_FIXTURE_MODE:-true}
       MUSIC_PUBLIC_EVENT_FEEDS_ENABLED: ${MUSIC_PUBLIC_EVENT_FEEDS_ENABLED:-false}
       MUSIC_ARTWORK_DIR: /var/artwork
-      # Only the web proxy can reach the API and it overwrites X-Music-Client-IP.
-      MUSIC_TRUST_CLIENT_IP_HEADER: "true"
+      # X-Music-Client-IP is honoured only when the TCP peer is inside this CIDR list (the web
+      # proxy's address; overlays pin it). Empty = trust nobody: the proxy address is the client.
+      MUSIC_TRUSTED_PROXY_PEERS: ${MUSIC_TRUSTED_PROXY_PEERS:-}
     volumes:
       - artwork-data:/var/artwork:ro
     depends_on:

@@ -3,9 +3,14 @@
 services:
   web:
     ports: !override []   # no plain-HTTP host port: only the TLS edge is published
+    networks:
+      default:
+        ipv4_address: 10.213.77.11
     build: {network: host}  # build-time package downloads only (this host's bridge DNS is broken)
   api:
     build: {network: host}
+    environment:
+      MUSIC_TRUSTED_PROXY_PEERS: 10.213.77.11/32
   worker:
     build: {network: host}
   edge:

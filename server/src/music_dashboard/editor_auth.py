@@ -14,6 +14,7 @@ import binascii
 import hashlib
 import hmac
 import ipaddress
+import re
 import secrets
 import threading
 import time
@@ -24,7 +25,7 @@ from functools import lru_cache
 from pathlib import Path
 from urllib.parse import urlsplit
 
-from argon2 import PasswordHasher, extract_parameters
+from argon2 import PasswordHasher
 from argon2.exceptions import InvalidHashError, VerificationError, VerifyMismatchError
 from fastapi import Request
 from fastapi.responses import JSONResponse
@@ -116,7 +117,7 @@ class EditorAuth:
     origin: str | None
     password_hash: str | None
     signing_key: bytes | None
-    trust_client_ip_header: bool = False
+    trusted_peers: tuple[ipaddress.IPv4Network | ipaddress.IPv6Network, ...] = ()
     nonce: bytes = field(default_factory=lambda: secrets.token_bytes(16))
     throttle: LoginThrottle = field(default_factory=LoginThrottle)
     hasher: PasswordHasher = field(default_factory=PasswordHasher)
@@ -159,18 +160,61 @@ class EditorAuth:
             return False
 
     def client_identity(self, request: Request) -> str | None:
-        """Client address from the trusted proxy header, else the socket peer.
+        """Client address: X-Music-Client-IP only from a verified immediate proxy peer.
 
-        The header is honoured only when MUSIC_TRUST_CLIENT_IP_HEADER is set, which is valid
-        only because the API is reachable solely through the web proxy that overwrites it.
+        The TCP peer must be inside MUSIC_TRUSTED_PROXY_PEERS (the web proxy's address); otherwise
+        the header is ignored and the peer itself is the identity. A trusted peer with a missing or
+        invalid header yields None (one shared "unknown" bucket).
         """
-        raw = request.headers.get("x-music-client-ip") if self.trust_client_ip_header else None
-        if raw is None and not self.trust_client_ip_header and request.client:
-            raw = request.client.host
         try:
-            return str(ipaddress.ip_address((raw or "").strip()))
+            peer = ipaddress.ip_address(request.client.host) if request.client else None
+        except ValueError:
+            peer = None
+        if peer is not None and any(peer in net for net in self.trusted_peers):
+            raw = request.headers.get("x-music-client-ip", "")
+        else:
+            raw = str(peer) if peer is not None else ""
+        try:
+            return str(ipaddress.ip_address(raw.strip()))
         except ValueError:
             return None
+
+
+_ARGON2ID = re.compile(
+    r"^\$argon2id\$v=19\$m=(\d{1,7}),t=(\d{1,3}),p=(\d{1,3})\$([A-Za-z0-9+/]{11,})\$([A-Za-z0-9+/]{22,})$"
+)
+MAX_MEMORY_KIB = 131072  # two concurrent verifications must fit the API container
+MAX_TIME_COST = 10
+MAX_PARALLELISM = 16
+
+
+def _b64_len(value: str) -> int | None:
+    try:
+        return len(base64.b64decode(value + "=" * (-len(value) % 4), validate=True))
+    except (binascii.Error, ValueError):
+        return None
+
+
+def valid_argon2id_hash(candidate: str) -> bool:
+    """Strict check of the full PHC string (all six fields) and that its parameters are usable."""
+    match = _ARGON2ID.fullmatch(candidate)
+    if match is None:
+        return False
+    memory, time_cost, parallelism = (int(match.group(i)) for i in (1, 2, 3))
+    salt_len, hash_len = _b64_len(match.group(4)), _b64_len(match.group(5))
+    if salt_len is None or hash_len is None or salt_len < 8 or hash_len < 16:
+        return False
+    if not (1 <= time_cost <= MAX_TIME_COST and 1 <= parallelism <= MAX_PARALLELISM):
+        return False
+    if not (8 * parallelism <= memory <= MAX_MEMORY_KIB):
+        return False
+    try:  # usable: the library must actually run these parameters (mismatch is the expected result)
+        PasswordHasher().verify(candidate, "\0 startup self-check")
+    except VerifyMismatchError:
+        return True
+    except (VerificationError, InvalidHashError):
+        return False
+    return False
 
 
 def _read(path: Path) -> bytes | None:
@@ -188,22 +232,25 @@ def load_editor_auth() -> EditorAuth:
         base = Path(settings.editor_auth_dir)
         raw_hash = _read(base / HASH_FILE)
         raw_key = _read(base / KEY_FILE)
-        if raw_hash is not None and raw_hash.strip().startswith(b"$argon2id$"):
+        if raw_hash is not None:
             try:
                 candidate = raw_hash.decode("ascii").strip()
-                extract_parameters(candidate)  # rejects malformed hashes: fail closed
-                password_hash = candidate
-            except (UnicodeDecodeError, InvalidHashError):
-                password_hash = None
+            except UnicodeDecodeError:
+                candidate = ""
+            password_hash = candidate if valid_argon2id_hash(candidate) else None
         if raw_key is not None:
             try:
                 decoded = base64.b64decode(raw_key.strip(), validate=True)
             except (binascii.Error, ValueError):
                 decoded = b""
             signing_key = decoded if len(decoded) >= MIN_KEY_BYTES else None
-    return EditorAuth(
-        origin, password_hash, signing_key, trust_client_ip_header=settings.trust_client_ip_header
-    )
+    peers = []
+    for item in settings.trusted_proxy_peers.split(","):
+        try:
+            peers.append(ipaddress.ip_network(item.strip(), strict=False)) if item.strip() else None
+        except ValueError:
+            continue  # an invalid entry trusts nobody
+    return EditorAuth(origin, password_hash, signing_key, trusted_peers=tuple(peers))
 
 
 @lru_cache(maxsize=1)

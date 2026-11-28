@@ -171,7 +171,44 @@ def test_scheduled_worker_admission_does_not_depend_on_editor_auth():
     assert offenders == []
 
 
-def test_malformed_argon2_hash_is_unavailable(editor, monkeypatch):
+GOOD = "$argon2id$v=19$m=8,t=1,p=1$c29tZXNhbHRzYWx0$aGFzaGhhc2hoYXNoaGFzaA"
+
+
+@pytest.mark.parametrize(
+    "stored",
+    [
+        "$argon2id$garbage",
+        "$argon2id$v=19$m=8,t=1,p=1$c29tZXNhbHRzYWx0",  # five fields: no hash
+        "$argon2id$v=19$m=8,t=1,p=1$$aGFzaGhhc2hoYXNoaGFzaA",  # empty salt
+        "$argon2id$v=19$m=8,t=1,p=1$c29tZXNhbHRzYWx0$",  # empty hash
+        "$argon2id$v=19$m=8,t=1,p=1$c29tZXNhbHRzYWx0$aGFzaGhhc2hoYXNoaGFzaA$extra",
+        "$argon2i$v=19$m=8,t=1,p=1$c29tZXNhbHRzYWx0$aGFzaGhhc2hoYXNoaGFzaA",  # wrong variant
+        "$argon2id$v=16$m=8,t=1,p=1$c29tZXNhbHRzYWx0$aGFzaGhhc2hoYXNoaGFzaA",  # old version
+        "$argon2id$v=19$m=0,t=1,p=1$c29tZXNhbHRzYWx0$aGFzaGhhc2hoYXNoaGFzaA",  # zero memory
+        "$argon2id$v=19$m=8,t=0,p=1$c29tZXNhbHRzYWx0$aGFzaGhhc2hoYXNoaGFzaA",  # zero time
+        "$argon2id$v=19$m=8,t=1,p=0$c29tZXNhbHRzYWx0$aGFzaGhhc2hoYXNoaGFzaA",  # zero lanes
+        "$argon2id$v=19$m=4,t=1,p=1$c29tZXNhbHRzYWx0$aGFzaGhhc2hoYXNoaGFzaA",  # m < 8p
+        "$argon2id$v=19$m=999999,t=1,p=1$c29tZXNhbHRzYWx0$aGFzaGhhc2hoYXNoaGFzaA",  # DoS memory
+        "$argon2id$v=19$m=8,t=99,p=1$c29tZXNhbHRzYWx0$aGFzaGhhc2hoYXNoaGFzaA",  # DoS time
+        "$argon2id$v=19$m=8,t=1,p=99$c29tZXNhbHRzYWx0$aGFzaGhhc2hoYXNoaGFzaA",  # too many lanes
+        "$argon2id$v=19$m=8,t=1,p=1$c2hvcnQ$aGFzaGhhc2hoYXNoaGFzaA",  # salt < 8 bytes
+        "$argon2id$v=19$m=8,t=1,p=1$c29tZXNhbHRzYWx0$c2hvcnQ",  # hash < 16 bytes
+        "$argon2id$v=19$m=8,t=1,p=1$c29t!XNhbHRzYWx0$aGFzaGhhc2hoYXNoaGFzaA",  # bad base64
+    ],
+)
+def test_malformed_argon2_hash_is_unavailable(editor, monkeypatch, stored):
     (editor.directory / HASH_FILE).chmod(0o600)
-    (editor.directory / HASH_FILE).write_text("$argon2id$garbage")
+    (editor.directory / HASH_FILE).write_text(stored)
+    assert not configure(monkeypatch, editor.directory).available
+
+
+def test_well_formed_argon2_hash_is_accepted(editor, monkeypatch):
+    (editor.directory / HASH_FILE).chmod(0o600)
+    (editor.directory / HASH_FILE).write_text(GOOD + "\n")
+    assert configure(monkeypatch, editor.directory).available
+
+
+def test_unavailable_auth_answers_503_not_prompt(editor, monkeypatch):
+    (editor.directory / HASH_FILE).chmod(0o600)
+    (editor.directory / HASH_FILE).write_text("$argon2id$v=19$m=8,t=1,p=1$c29tZXNhbHRzYWx0")
     assert not configure(monkeypatch, editor.directory).available

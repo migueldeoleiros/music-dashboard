@@ -12,8 +12,9 @@ class Settings(BaseSettings):
     # Manual-refresh unlock. Both unset/invalid => manual writes are disabled (fail closed).
     editor_auth_dir: str | None = None  # read-only dir with the Argon2id hash and signing key
     editor_origin: str | None = None  # explicit external origin, e.g. https://music.example
-    # Honour X-Music-Client-IP only when every request arrives via the web proxy that sets it.
-    trust_client_ip_header: bool = False
+    # Comma-separated CIDRs of the immediate proxy peer(s). X-Music-Client-IP is honoured only when
+    # the TCP peer is inside; empty = trust nobody (the peer address is the client identity).
+    trusted_proxy_peers: str = ""
 
 
 settings = Settings()
