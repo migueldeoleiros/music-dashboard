@@ -40,7 +40,7 @@ init)
   fi
   echo "State in $state. Trust CA (browser/OS import only): $state/certs/ca.pem" ;;
 up)
-  install -d -m 700 "$state/editor-auth"
+  [[ -d "$state/editor-auth" ]] || install -d -m 700 "$state/editor-auth"
   docker compose build
   docker compose up -d db --wait
   docker compose stop worker
@@ -48,6 +48,7 @@ up)
   docker compose run --rm worker python scripts/seed_integration.py --confirm-synthetic
   docker compose run --rm worker python scripts/seed_integration.py --verify
   docker compose up -d --wait
+  docker compose restart web >/dev/null  # re-resolve a recreated api
   echo "https://localhost:$port" ;;
 passphrase)
   deploy/editor-auth.sh "${2:-setup}" ;;
