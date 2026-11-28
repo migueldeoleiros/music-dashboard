@@ -2,12 +2,11 @@
 
 from __future__ import annotations
 
-import json
 from typing import Any
 
 from sqlalchemy import Connection, text
 
-from music_dashboard.domain.identity_keys import Grouped
+from music_dashboard.domain.identity_keys import Grouped, encode_name_key
 from music_dashboard.infrastructure.persistence.identity_map import (
     canon_lookup,
     remap_credits,
@@ -390,7 +389,7 @@ def grouped_credit_sets(
     ranking key (the very projection the rankings use) equals the key. Canonical credits."""
     values = "track_values" if dimension == "tracks" else "album_values"
     p = params(key.canonical_key, members=members)
-    gkey = "name:" + json.dumps(["", key.title, key.canonical_key], ensure_ascii=False)
+    gkey = encode_name_key(key)
     rows = c.execute(
         text(
             SCOPED_GROUP

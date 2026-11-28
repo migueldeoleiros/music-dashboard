@@ -306,9 +306,9 @@ _VAL_M = """), album_values AS (
   AND l.release_group_mbid IS NULL AND l.release_mbid IS NULL
  LEFT JOIN normalized pa ON pa.name=coalesce(p.artist_name,l.artist_name)
   AND l.release_group_mbid IS NULL AND l.release_mbid IS NULL
- LEFT JOIN canonical_albums c ON c.artist=pa.folded AND c.album=n.folded
+ LEFT JOIN canonical_albums c ON c.artist=pa.folded AND c.album=n.folded AND r.g IS NULL
  LEFT JOIN canonical_albums c2 ON c2.artist=a.folded AND c2.album=n.folded
-  AND l.release_group_mbid IS NULL AND l.release_mbid IS NULL
+  AND l.release_group_mbid IS NULL AND l.release_mbid IS NULL AND r.g IS NULL
 ), track_values AS (
  SELECT l.id, l.day,
    coalesce(l.recording_mbid::text,

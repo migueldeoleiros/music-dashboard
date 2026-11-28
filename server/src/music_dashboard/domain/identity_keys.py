@@ -78,8 +78,11 @@ def encode_name_key(key: NameKey) -> str:
     return "name:" + json.dumps(["", key.title, key.canonical_key], ensure_ascii=False)
 
 
-def decode_name_key(key: str) -> NameKey | None:
-    """None for artist keys, UUIDs and malformed/ambiguous JSON."""
+def decode_name_key(key: str, *, allow_blank_title: bool = False) -> NameKey | None:
+    """None for artist keys, UUIDs and malformed/ambiguous JSON.
+
+    `allow_blank_title` (artwork only): also accept the legacy ranked id-less track key
+    ``name:["artist",""]``; history/recent keep rejecting blank titles."""
     if not key.startswith("name:") or len(key) > 2 * MAX_NAME_KEY + 100:
         return None
     try:
@@ -90,6 +93,8 @@ def decode_name_key(key: str) -> NameKey | None:
         return None
     if len(value) == 2 and all(value):
         return Pair(value[0], value[1])
+    if allow_blank_title and len(value) == 2 and value[0] and not value[1]:
+        return Pair(value[0], "")
     if len(value) == 3 and value[0] == "" and value[1] and valid_artist_key(value[2]):
         return Grouped(value[2], value[1])
     return None

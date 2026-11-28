@@ -9,6 +9,7 @@ from fastapi import HTTPException
 from sqlalchemy import Engine, text
 from sqlalchemy.exc import SQLAlchemyError
 
+from music_dashboard.domain.identity_keys import artist_key_for_name
 from music_dashboard.infrastructure.persistence.artwork_resolver import (
     resolve_song_artwork,
     song_keys,
@@ -116,6 +117,20 @@ class SQLPublicHistory:
                         (a["listen_id"], credit(a["artist_name"], a["artist_mbid"]))
                         for a in artists
                     ]
+                    # 11.4: credit-less listens get a `name:` fallback credit from the raw
+                    # artist string, so it resolves through the map (intentional exception to
+                    # empty-map parity: the key is then only used for artwork/projection).
+                    with_credits = {a["listen_id"] for a in artists}
+                    for row in visible:
+                        if row["id"] not in with_credits:
+                            key = artist_key_for_name(row["artist_name"])
+                            if key:
+                                raw.append(
+                                    (
+                                        row["id"],
+                                        ArtistCredit(key=key, label=row["artist_name"].strip()),
+                                    )
+                                )
                     # S15: grouped credits take the canonical key/label; credits of one listen
                     # that collapse to the same canonical key keep the first.
                     canon = canon_lookup(conn, {i.key for _, i in raw if i.key})

@@ -62,7 +62,10 @@ def canon_lookup(c: Connection, keys: Iterable[str], entity_type: str = ARTIST) 
 
 
 def group_members(c: Connection, root: str, entity_type: str = ARTIST) -> list[str]:
-    """Root first, then the other members by (depth, key). `[root]` for an ungrouped key."""
+    """Root first, then the other members by (depth, key). `[root]` for an ungrouped key.
+
+    entity_effective_map has no op-order column and the API role cannot read merge ops, so
+    (depth, key) is the deterministic stand-in for op order (12.3)."""
     rows = c.execute(
         text(
             "SELECT member_key FROM entity_effective_map "

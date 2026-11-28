@@ -435,3 +435,64 @@ def test_grouped_id_less_key_cover_falls_back_to_member_name_keys(env):
     env.merge()
     items = {i.key: i for i in env.hist.rankings(ROOT, "albums", limit=100).items}
     assert items[encode_name_key(Grouped(ROOT, "homework"))].image_url == IMG
+
+
+def _artwork_name(c, kind, key):
+    c.execute(
+        text(
+            "INSERT INTO artwork_name(entity_type,name_key,source,image_url,status,"
+            "match_kind,provider_ref) VALUES (:t,:k,'deezer',:u,'resolved','album_title','1')"
+        ),
+        {"t": kind, "k": key, "u": IMG},
+    )
+
+
+def test_grouped_listen_ignores_other_artists_legacy_album_bucket(env):
+    other_rg = str(uuid.uuid4())
+    with env.db.begin() as c:
+        # Unrelated artist's same-titled album sharing the raw artist string "Daft Punk".
+        listen(c, "2026-01-05T10:00:00Z", "X", "Shared", [("Other Artist", OTHER)],
+               raw="Daft Punk", rg=other_rg)  # fmt: skip
+        listen(c, "2026-01-05T11:00:00Z", "Y", "Shared", [("Daft Punk", ROOT)])
+    env.merge()
+    keys = {i.key for i in env.hist.rankings(ROOT, "albums", limit=100).items}
+    assert encode_name_key(Grouped(ROOT, "shared")) in keys
+    assert other_rg not in keys
+
+
+def test_credit_less_listen_resolves_through_map_and_undo(env):
+    with env.db.begin() as c:
+        listen(c, "2026-01-06T10:00:00Z", "Solo", "Alone", [], raw="Daft Punk")
+    ref = datetime(2026, 2, 1, tzinfo=UTC)
+
+    def keys():
+        page = env.feed.fetch("UTC", 100, reference=ref)
+        return [a.key for i in page.items if i.title == "Solo" for a in i.artists]
+
+    assert keys() == ["name:daft punk"]
+    op = env.merge()
+    assert keys() == [ROOT]
+    env.undo(op)
+    assert keys() == ["name:daft punk"]
+
+
+def test_artwork_chain_own_beats_synthetic_and_blank_title_key(env):
+    from music_dashboard.infrastructure.persistence.artwork_resolver import (
+        resolve_ranked_artwork,
+    )
+
+    assert decode_name_key('name:["daft punk", ""]') is None
+    assert decode_name_key('name:["daft punk", ""]', allow_blank_title=True) == Pair(
+        "daft punk", ""
+    )
+    with env.db.begin() as c:
+        _artwork_name(c, "track", 'name:["daft punk", "da funk"]')
+    env.merge()
+    params = {"casefold": q.CASEFOLD, "whitespace": q.WHITESPACE}
+    with env.engine.connect() as c:
+        got = resolve_ranked_artwork(c, "track", ['name:["daft punk", ""]'], params)
+        assert got  # artist fallback for the blank-title legacy key
+        grouped = encode_name_key(Grouped(ROOT, "da funk"))
+        assert resolve_ranked_artwork(c, "track", [grouped], params)[grouped]
+        art = resolve_ranked_artwork(c, "artist", [ROOT], params)
+        assert ROOT in art
