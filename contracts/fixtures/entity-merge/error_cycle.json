@@ -1,0 +1,11 @@
+{
+  "status": 409,
+  "headers": {
+    "Cache-Control": "no-store"
+  },
+  "body": {
+    "code": "cycle",
+    "message": "Merging would create a cycle",
+    "details": []
+  }
+}

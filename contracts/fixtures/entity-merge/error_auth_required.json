@@ -1,0 +1,12 @@
+{
+  "note": "ONLY code that opens the unlock prompt; no cookie / expired cookie",
+  "status": 401,
+  "headers": {
+    "Cache-Control": "no-store"
+  },
+  "body": {
+    "code": "auth_required",
+    "message": "Editor authentication required",
+    "details": []
+  }
+}

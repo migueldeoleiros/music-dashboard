@@ -1,0 +1,11 @@
+{
+  "status": 409,
+  "headers": {
+    "Cache-Control": "no-store"
+  },
+  "body": {
+    "code": "group_too_large",
+    "message": "Merged group would be too large",
+    "details": []
+  }
+}

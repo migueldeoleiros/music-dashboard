@@ -1,0 +1,14 @@
+{
+  "note": "details[0] = source's current root",
+  "status": 409,
+  "headers": {
+    "Cache-Control": "no-store"
+  },
+  "body": {
+    "code": "source_not_canonical",
+    "message": "Source is already merged into another artist",
+    "details": [
+      "056e4f3e-d505-4dad-8ec1-d04f521cbb56"
+    ]
+  }
+}

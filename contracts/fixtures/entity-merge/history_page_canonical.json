@@ -1,0 +1,26 @@
+{
+  "note": "public history: canonical credits, generation i:e:m; credit-less listens now emit name: key (§11.4)",
+  "status": 200,
+  "headers": {
+    "Cache-Control": "no-store"
+  },
+  "body": {
+    "items": [
+      {
+        "title": "Get Lucky",
+        "artists": [
+          {
+            "key": "056e4f3e-d505-4dad-8ec1-d04f521cbb56",
+            "label": "Daft Punk"
+          }
+        ],
+        "album": "Random Access Memories",
+        "image_url": null,
+        "group": "Today"
+      }
+    ],
+    "next_cursor": null,
+    "generation": "412:97:8",
+    "timezone": "UTC"
+  }
+}

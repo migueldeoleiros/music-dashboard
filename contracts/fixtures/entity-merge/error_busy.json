@@ -1,0 +1,13 @@
+{
+  "note": "lock_timeout; known-not-committed",
+  "status": 503,
+  "headers": {
+    "Cache-Control": "no-store",
+    "Retry-After": "2"
+  },
+  "body": {
+    "code": "busy",
+    "message": "Busy; try again",
+    "details": []
+  }
+}

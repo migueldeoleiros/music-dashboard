@@ -1,0 +1,12 @@
+{
+  "note": "AMBIGUOUS for commit: Check result recovery (same body, same idempotency_key)",
+  "status": 503,
+  "headers": {
+    "Cache-Control": "no-store"
+  },
+  "body": {
+    "code": "unavailable",
+    "message": "Temporarily unavailable",
+    "details": []
+  }
+}
