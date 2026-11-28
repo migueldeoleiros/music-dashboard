@@ -24,7 +24,7 @@ from functools import lru_cache
 from pathlib import Path
 from urllib.parse import urlsplit
 
-from argon2 import PasswordHasher
+from argon2 import PasswordHasher, extract_parameters
 from argon2.exceptions import InvalidHashError, VerificationError, VerifyMismatchError
 from fastapi import Request
 from fastapi.responses import JSONResponse
@@ -190,8 +190,10 @@ def load_editor_auth() -> EditorAuth:
         raw_key = _read(base / KEY_FILE)
         if raw_hash is not None and raw_hash.strip().startswith(b"$argon2id$"):
             try:
-                password_hash = raw_hash.decode("ascii").strip()
-            except UnicodeDecodeError:
+                candidate = raw_hash.decode("ascii").strip()
+                extract_parameters(candidate)  # rejects malformed hashes: fail closed
+                password_hash = candidate
+            except (UnicodeDecodeError, InvalidHashError):
                 password_hash = None
         if raw_key is not None:
             try:

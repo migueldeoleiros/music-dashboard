@@ -163,3 +163,16 @@ it('keeps the public status poll running while the prompt is open', async () => 
   expect(gets).toBeGreaterThanOrEqual(1)
   expect(screen.getByRole('status')).toBeTruthy()
 })
+
+it('Escape (native cancel event) discards the intent before a login in flight can replay it', async () => {
+  nextPost = [async () => { throw authRequired() }]
+  let finish!: () => void
+  vi.mocked(unlockEditor).mockImplementation(() => new Promise<void>(resolve => { finish = resolve }))
+  const dialog = await openPrompt()
+  enter('correct horse battery')
+  await waitFor(() => expect(unlockEditor).toHaveBeenCalledOnce())
+  act(() => { dialog.dispatchEvent(new Event('cancel')) })
+  await act(async () => { finish(); await Promise.resolve() })
+  await new Promise(resolve => setTimeout(resolve, 20))
+  expect(posts()).toBe(1)
+})

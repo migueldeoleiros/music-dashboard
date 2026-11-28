@@ -169,3 +169,9 @@ def test_scheduled_worker_admission_does_not_depend_on_editor_auth():
         not in {"editor_auth.py", "editor_auth_tool.py", "refresh.py", "editor.py", "config.py"}
     ]
     assert offenders == []
+
+
+def test_malformed_argon2_hash_is_unavailable(editor, monkeypatch):
+    (editor.directory / HASH_FILE).chmod(0o600)
+    (editor.directory / HASH_FILE).write_text("$argon2id$garbage")
+    assert not configure(monkeypatch, editor.directory).available

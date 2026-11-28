@@ -26,6 +26,9 @@ Error contract (all `no-store`, shape `{code, message, details}`):
 | 503 | `unavailable` | database failure (refresh only) |
 | 404 | `not_found` | refresh disabled (fixture mode) |
 
+The web proxy can also answer `429` (login/api zones) or `413` (body over 4 KiB) itself, with nginx's own
+body and without `no-store`; clients treat any non-`auth_required` failure as final.
+
 Cooldown responses are unchanged (`200`/`202` with `cooldown_until`).
 
 ## Session
@@ -72,7 +75,8 @@ Chain: browser -> TLS edge -> `web` (nginx) -> `api`. The API is reachable only 
   all visitors share the edge's address.
 - `web` sets `X-Music-Client-IP $remote_addr` (overwriting any client value) and the API honours it only with
   `MUSIC_TRUST_CLIENT_IP_HEADER=true` (compose sets it; valid solely because the API has no other ingress). An
-  absent/invalid value falls into one shared "unknown" bucket.
+  API ingress is the compose network, so other containers on it could send the header; none do, and the
+  aggregate cap bounds attempts regardless. An absent/invalid value falls into one shared "unknown" bucket.
 - Login limits, all before hashing: nginx `login` zone (30 r/m, burst 5, 4 KiB body) separate from the
   public `api` zone; API per-client 8 attempts / 5 min, aggregate 40 / 5 min (bounds attempts when identity is
   unavailable or spoofed), 1024 tracked clients (overflow shares one bucket), 2 concurrent Argon2 verifications.

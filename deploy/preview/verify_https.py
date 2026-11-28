@@ -123,15 +123,16 @@ def main() -> None:
     res = login(c, p2)
     check("correct passphrase also refused while limited (no hashing)", res.status_code == 429 and "set-cookie" not in res.headers and res.headers.get("retry-after") == "300")
     check("public browsing unaffected while login is limited", c.get("/api/health").status_code == 200 and c.get("/api/refresh").status_code == 200)
-    statuses = [login(c, "burst", "https://localhost:%d" % PORT).status_code for _ in range(12)]
-    check("burst: nginx login zone sheds load, no 5xx", all(s in (401, 429) for s in statuses), statuses)
+    statuses = [login(c, "burst", "https://localhost:%d" % PORT) for _ in range(12)]
+    check("burst: no 5xx and every refusal is a 429", all(r.status_code == 429 for r in statuses), [r.status_code for r in statuses])
     ok = all(c.get("/api/summary", params={"from": "2026-01-01", "to": "2026-01-31", "tz": "UTC"}).status_code == 200 for _ in range(10))
     check("login flooding does not spend the public API budget", ok)
     # E. logs contain no credentials or cookies
     logs = subprocess.run(
         ["docker", "compose", "-p", "md-editor-preview", "logs", "--no-color"],
-        capture_output=True, text=True, env={**os.environ, "COMPOSE_FILE": f"{REPO}/compose.yaml:{REPO}/deploy/compose.editor-auth.yaml:{REPO}/deploy/preview/compose.preview.yaml", "COMPOSE_ENV_FILES": str(STATE / "preview.env")}, cwd=REPO,
+        capture_output=True, text=True, check=True, env={**os.environ, "COMPOSE_FILE": f"{REPO}/compose.yaml:{REPO}/deploy/compose.editor-auth.yaml:{REPO}/deploy/preview/compose.preview.yaml", "COMPOSE_ENV_FILES": str(STATE / "preview.env")}, cwd=REPO,
     ).stdout
+    check("logs collected", len(logs) > 100)
     check("no passphrase/cookie in container logs", not any(s in logs for s in (p1, p2, c1, c2)) and COOKIE not in logs and not re.search(r"\$argon2", logs))
     print("\nFAILURES: %d" % len(failures))
     sys.exit(1 if failures else 0)
