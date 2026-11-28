@@ -1,4 +1,5 @@
-"""Public refresh: open POST admission (cooldown is the only guard), durable correlated status.
+"""Manual refresh: POST admission needs an unlocked editor session, then the cooldown guard.
+Public GET status is unchanged. Durable correlated status.
 
 State lives in one database row behind two SECURITY DEFINER functions; the API role has no
 table grants. Admission writes, so it runs in its own transaction beginning with
@@ -12,13 +13,14 @@ from datetime import datetime
 from functools import lru_cache
 from typing import Any, Literal
 
-from fastapi import APIRouter
+from fastapi import APIRouter, Request
 from fastapi.responses import JSONResponse
 from pydantic import BaseModel
 from sqlalchemy import Engine, text
 from sqlalchemy.exc import SQLAlchemyError
 
 from music_dashboard.config import refresh_enabled, settings
+from music_dashboard.editor_auth import guard_manual_write
 from music_dashboard.infrastructure.persistence.database import create_db_engine
 
 router = APIRouter(prefix="/api", tags=["refresh"])
@@ -116,13 +118,18 @@ def get_refresh() -> Any:
     operation_id="requestRefresh",
     responses={
         200: {"model": RefreshStatus},
+        401: {"model": RefreshError},
+        403: {"model": RefreshError},
         404: {"model": RefreshError},
         503: {"model": RefreshError},
     },
 )
-def post_refresh() -> Any:
+def post_refresh(request: Request) -> Any:
     if not refresh_enabled():
         return _error(404, "not_found", "Refresh is not enabled")
+    # Protected action: unlock/origin gate runs before the engine is acquired or any DB work.
+    if (denied := guard_manual_write(request)) is not None:
+        return denied
     try:
         # Isolated connection/transaction; SET TRANSACTION must be the first statement.
         with refresh_engine().connect() as conn, conn.begin():

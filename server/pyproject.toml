@@ -12,6 +12,7 @@ dependencies = [
   "pydantic-settings==2.12.0",
   "tzdata==2025.2",
   "pillow==12.0.0",
+  "argon2-cffi==25.1.0",
 ]
 
 [dependency-groups]

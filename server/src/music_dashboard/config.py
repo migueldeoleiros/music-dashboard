@@ -9,6 +9,11 @@ class Settings(BaseSettings):
     fixture_mode: bool = True
     # Public per-listen feeds are separately opt-in; fixture mode always fails closed.
     public_event_feeds_enabled: bool = False
+    # Manual-refresh unlock. Both unset/invalid => manual writes are disabled (fail closed).
+    editor_auth_dir: str | None = None  # read-only dir with the Argon2id hash and signing key
+    editor_origin: str | None = None  # explicit external origin, e.g. https://music.example
+    # Honour X-Music-Client-IP only when every request arrives via the web proxy that sets it.
+    trust_client_ip_header: bool = False
 
 
 settings = Settings()

@@ -8,7 +8,10 @@ from fastapi.testclient import TestClient
 
 from music_dashboard.app import app
 from music_dashboard.config import settings
+from music_dashboard.editor_auth import COOKIE_NAME
 from music_dashboard.presentation.api.routes import refresh as route
+
+ORIGIN = "https://music.test"
 
 client = TestClient(app, base_url="http://music.test:8080")
 NOW = datetime(2026, 1, 1, tzinfo=UTC)
@@ -56,6 +59,10 @@ class FakeEngine:
 
     def connect(self):
         return FakeConn(self)
+
+
+def unlocked(editor):
+    return {**editor.headers, **editor.cookie()}
 
 
 def row(status="pending", coalesced=False, **kw):
@@ -107,15 +114,42 @@ def test_fixture_mode_stays_disabled(monkeypatch):
     assert client.post("/api/refresh").status_code == 404
 
 
-def test_no_origin_check_any_caller_admitted(enabled, monkeypatch):
+def test_post_requires_unlock_before_any_database_work(enabled, editor, monkeypatch):
+    monkeypatch.setattr(route, "refresh_engine", boom)
+    res = client.post("/api/refresh", headers=editor.headers)
+    assert res.status_code == 401 and res.json()["code"] == "auth_required"
+    assert res.headers["cache-control"] == "no-store"
+    forged = {**editor.headers, "Cookie": f"{COOKIE_NAME}=v1.9999999999.forged"}
+    assert client.post("/api/refresh", headers=forged).json()["code"] == "auth_required"
+
+
+def test_post_rejects_foreign_missing_origin_even_with_session(enabled, editor, monkeypatch):
+    monkeypatch.setattr(route, "refresh_engine", boom)
+    for origin in (
+        {},
+        {"Origin": "http://evil.test"},
+        {"Origin": "null"},
+        {"Origin": ORIGIN + "/"},
+    ):
+        res = client.post("/api/refresh", headers={**origin, **editor.cookie()})
+        assert res.status_code == 403 and res.json()["code"] == "origin_rejected"
+
+
+def test_post_disabled_when_auth_unconfigured(enabled, monkeypatch):
+    monkeypatch.setattr(route, "refresh_engine", boom)
+    res = client.post("/api/refresh", headers={"Origin": ORIGIN})
+    assert res.status_code == 503 and res.json()["code"] == "editor_auth_unavailable"
+
+
+def test_get_stays_public_and_unlocked_post_is_admitted(enabled, editor, monkeypatch):
     install(monkeypatch, row=row())
-    for headers in ({}, {"Origin": "http://evil.test"}, {"Origin": "null"}):
-        assert client.post("/api/refresh", headers=headers).status_code == 202
+    assert client.get("/api/refresh").status_code == 200
+    assert client.post("/api/refresh", headers=unlocked(editor)).status_code == 202
 
 
-def test_admission_is_isolated_read_write_transaction(enabled, monkeypatch):
+def test_admission_is_isolated_read_write_transaction(enabled, editor, monkeypatch):
     engine = install(monkeypatch, row=row())
-    res = client.post("/api/refresh")
+    res = client.post("/api/refresh", headers=unlocked(editor))
     assert res.status_code == 202
     assert res.headers["cache-control"] == "no-store"
     assert engine.log[:2] == ["BEGIN", "SET TRANSACTION READ WRITE"]
@@ -126,12 +160,12 @@ def test_admission_is_isolated_read_write_transaction(enabled, monkeypatch):
     assert engine.params[0] is None  # fixed server-side policy: caller supplies nothing
 
 
-def test_coalesced_flag_and_cooldown_replay(enabled, monkeypatch):
+def test_coalesced_flag_and_cooldown_replay(enabled, editor, monkeypatch):
     install(monkeypatch, row=row("running", coalesced=True))
-    res = client.post("/api/refresh")
+    res = client.post("/api/refresh", headers=unlocked(editor))
     assert res.status_code == 202 and res.json()["coalesced"] is True
     install(monkeypatch, row=row("succeeded", finished_at=NOW))
-    res = client.post("/api/refresh")
+    res = client.post("/api/refresh", headers=unlocked(editor))
     assert res.status_code == 200 and res.json()["status"] == "succeeded"
 
 
@@ -148,14 +182,14 @@ def test_get_no_row_is_idle(enabled, monkeypatch):
     assert client.get("/api/refresh").json()["status"] == "idle"
 
 
-def test_database_error_maps_to_503(enabled, monkeypatch):
+def test_database_error_maps_to_503(enabled, editor, monkeypatch):
     from sqlalchemy.exc import OperationalError
 
     install(monkeypatch, error=OperationalError("s", {}, Exception("secret-dsn")))
     for res in (
         client.get("/api/refresh"),
-        client.post("/api/refresh"),
+        client.post("/api/refresh", headers=unlocked(editor)),
     ):
-        assert res.status_code == 503
+        assert res.status_code == 503 and res.json()["code"] == "unavailable"
         assert res.headers["cache-control"] == "no-store"
         assert "secret" not in res.text
