@@ -127,8 +127,10 @@ def _overwrite(c: Connection, source_filter: str, extra: dict[str, Any]) -> int:
         p,
     ).rowcount
     c.execute(
-        text(f"WITH {_agg(keys_sql())}, agg_f AS (SELECT * FROM agg {source_filter}) "
-             f"{_WORDS.replace('FROM agg a', 'FROM agg_f a')}"),
+        text(
+            f"WITH {_agg(keys_sql())}, agg_f AS (SELECT * FROM agg {source_filter}) "
+            f"{_WORDS.replace('FROM agg a', 'FROM agg_f a')}"
+        ),
         p,
     )
     return int(n)
@@ -148,20 +150,28 @@ def backfill_batch(c: Connection, limit: int = BATCH) -> tuple[int, str | None]:
         text("SELECT backfill_cursor FROM entity_search_state WHERE entity_type = 'artist'")
     ).scalar_one_or_none()
     p_cursor = cursor if cursor is not None else ""
-    keys = c.execute(
-        text(
-            f"""WITH {_agg(keys_sql())}
+    keys = (
+        c.execute(
+            text(
+                f"""WITH {_agg(keys_sql())}
  SELECT key FROM agg WHERE key > :cursor ORDER BY key LIMIT :n"""
-        ),
-        _params(cursor=p_cursor, n=limit),
-    ).scalars().all()
+            ),
+            _params(cursor=p_cursor, n=limit),
+        )
+        .scalars()
+        .all()
+    )
     if not keys:
         return 0, cursor
     last = keys[-1]
-    written = _overwrite(c, "WHERE key > :cursor AND key <= :last", {"cursor": p_cursor, "last": last})
+    written = _overwrite(
+        c, "WHERE key > :cursor AND key <= :last", {"cursor": p_cursor, "last": last}
+    )
     c.execute(
-        text("UPDATE entity_search_state SET backfill_cursor = :c, updated_at = now() "
-             "WHERE entity_type = 'artist'"),
+        text(
+            "UPDATE entity_search_state SET backfill_cursor = :c, updated_at = now() "
+            "WHERE entity_type = 'artist'"
+        ),
         {"c": last},
     )
     return written, last
@@ -182,31 +192,39 @@ def finish_backfill(c: Connection) -> dict[str, int]:
     result = verify(c)
     if result["missing"] == 0 and result["mismatched"] == 0 and result["extra"] == 0:
         c.execute(
-            text("UPDATE entity_search_state SET index_ready = true, backfill_cursor = NULL, "
-                 "updated_at = now() WHERE entity_type = 'artist'")
+            text(
+                "UPDATE entity_search_state SET index_ready = true, backfill_cursor = NULL, "
+                "updated_at = now() WHERE entity_type = 'artist'"
+            )
         )
     return result
 
 
 def verify(c: Connection) -> dict[str, int]:
     """Index vs from-scratch derivation (counts only; labels/years may legitimately widen)."""
-    row = c.execute(
-        text(
-            f"""WITH {_agg(keys_sql())}
+    row = (
+        c.execute(
+            text(
+                f"""WITH {_agg(keys_sql())}
  SELECT (SELECT count(*) FROM agg a WHERE NOT EXISTS
            (SELECT 1 FROM entity_identity_index i WHERE i.entity_type='artist' AND i.key=a.key)) AS missing,
         (SELECT count(*) FROM agg a JOIN entity_identity_index i
            ON i.entity_type='artist' AND i.key=a.key WHERE i.listens <> a.n) AS mismatched,
         (SELECT count(*) FROM entity_identity_index i WHERE i.entity_type='artist' AND i.listens > 0
            AND NOT EXISTS (SELECT 1 FROM agg a WHERE a.key=i.key)) AS extra"""
-        ),
-        _params(),
-    ).mappings().one()
+            ),
+            _params(),
+        )
+        .mappings()
+        .one()
+    )
     return {k: int(v) for k, v in row.items()}
 
 
 def reset_backfill(c: Connection) -> None:
     c.execute(
-        text("UPDATE entity_search_state SET index_ready = false, backfill_cursor = NULL, "
-             "updated_at = now() WHERE entity_type = 'artist'")
+        text(
+            "UPDATE entity_search_state SET index_ready = false, backfill_cursor = NULL, "
+            "updated_at = now() WHERE entity_type = 'artist'"
+        )
     )

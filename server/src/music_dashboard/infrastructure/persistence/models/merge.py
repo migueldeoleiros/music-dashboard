@@ -82,7 +82,9 @@ class EntityEffectiveMap(Base):
     """Every group member INCLUDING the root (self row); ungrouped keys have no row."""
 
     __tablename__ = "entity_effective_map"
-    __table_args__ = (Index("ix_entity_effective_map_entity_type_canonical_key", "entity_type", "canonical_key"),)
+    __table_args__ = (
+        Index("ix_entity_effective_map_entity_type_canonical_key", "entity_type", "canonical_key"),
+    )
     entity_type: Mapped[str] = mapped_column(Text, primary_key=True)
     member_key: Mapped[str] = mapped_column(Text, primary_key=True)
     canonical_key: Mapped[str] = mapped_column(Text)

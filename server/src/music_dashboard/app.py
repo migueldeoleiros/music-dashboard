@@ -58,7 +58,11 @@ async def http_error(request: Request, exc: HTTPException) -> JSONResponse:
 async def private_event_cache_policy(request: Request, call_next: Any) -> Any:
     response = await call_next(request)
     path = request.url.path
-    if path == "/api/history" or path == "/api/artist-credits" or path.startswith("/api/artists/"):
+    if (
+        path == "/api/history"
+        or path == "/api/artist-credits"
+        or path.startswith(("/api/artists/", "/api/merges/"))
+    ):
         # Includes validation, disabled, not-found and restart responses.
         response.headers["Cache-Control"] = "no-store"
     return response
