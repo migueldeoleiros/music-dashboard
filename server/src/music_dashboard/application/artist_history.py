@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-import json
 import secrets
 import unicodedata
 from collections import OrderedDict
@@ -20,6 +19,7 @@ from sqlalchemy import Connection, Engine, text
 from sqlalchemy.exc import SQLAlchemyError
 
 from music_dashboard.config import settings
+from music_dashboard.domain.identity_keys import Grouped, Pair, decode_name_key
 from music_dashboard.infrastructure.persistence import artist_queries as queries
 from music_dashboard.infrastructure.persistence.artwork_resolver import (
     resolve_artwork,
@@ -28,6 +28,12 @@ from music_dashboard.infrastructure.persistence.artwork_resolver import (
     song_keys,
 )
 from music_dashboard.infrastructure.persistence.database import create_db_engine
+from music_dashboard.infrastructure.persistence.identity_map import (
+    canon_lookup,
+    group_members,
+    has_effective_map,
+    resolve_root,
+)
 from music_dashboard.infrastructure.persistence.timezones import load_timezones
 from music_dashboard.presentation.api.schemas.history import (
     ArtistHeatmap,
@@ -93,13 +99,8 @@ MAX_CREDIT_KEYS = 100
 
 def _name_pair(key: str) -> tuple[str, str] | None:
     """Parse `name:[folded artist, folded title]`; None for artist keys or malformed JSON."""
-    try:
-        value = json.loads(key[5:])
-    except ValueError:
-        return None
-    if isinstance(value, list) and len(value) == 2 and all(isinstance(x, str) and x for x in value):
-        return value[0], value[1]
-    return None
+    parsed = decode_name_key(key)
+    return (parsed.artist, parsed.title) if isinstance(parsed, Pair) else None
 
 
 class ArtistHistory:
@@ -121,11 +122,28 @@ class ArtistHistory:
                 c.execute(text("SELECT set_config('jit','off',true)"))
                 row = c.execute(
                     text("""SELECT ingestion_generation, enrichment_generation,
-                    now() AS reference FROM data_generation WHERE id=1""")
+                    identity_generation, now() AS reference FROM data_generation WHERE id=1""")
                 ).one()
-                yield c, f"{row.ingestion_generation}:{row.enrichment_generation}", row.reference
+                yield (
+                    c,
+                    f"{row.ingestion_generation}:{row.enrichment_generation}"
+                    f":{row.identity_generation}",
+                    row.reference,
+                )
         except SQLAlchemyError:
             raise HTTPException(503, "Artist data unavailable") from None
+
+    @staticmethod
+    def _params(
+        c: Connection, key: str, tz: str = "UTC", minutes: bool = False
+    ) -> tuple[dict[str, Any], str, str | None]:
+        """(query params, canonical root, resolved_from). With an empty effective map the legacy
+        scalar selection is used and the root is the requested key (S10/S11)."""
+        if not has_effective_map(c):
+            return queries.params(key, tz, minutes), key, None
+        root = resolve_root(c, key)
+        p = queries.params(root, tz, minutes, members=group_members(c, root))
+        return p, root, (key if key != root else None)
 
     @staticmethod
     def _identity(c: Connection, p: dict[str, Any]) -> dict[str, Any]:
@@ -150,17 +168,22 @@ class ArtistHistory:
 
     def summary(self, artist_key: str, minutes: bool = False) -> ArtistSummary:
         key = _key(artist_key)
-        p = queries.params(key, minutes=minutes)
         with self._snapshot() as (c, _, _reference):
+            p, root, resolved_from = self._params(c, key, minutes=minutes)
             found = self._identity(c, p)
+            meta = p["mbid"]
+            if p["members"] is not None:  # group metadata MBID (2.6); never guessed
+                grouped = canon_lookup(c, [root]).get(root)
+                meta = grouped.meta_mbid if grouped else meta
+            p = {**p, "meta": meta}
             genres = (
                 []
-                if p["mbid"] is None
+                if meta is None
                 else list(
                     c.execute(
                         text("""
                 SELECT g.name FROM entity_genres e JOIN genres g USING(genre_mbid)
-                WHERE e.entity_type='artist' AND e.entity_mbid=CAST(:mbid AS uuid)
+                WHERE e.entity_type='artist' AND e.entity_mbid=CAST(:meta AS uuid)
                 ORDER BY e.votes DESC,g.name,g.genre_mbid LIMIT 50
             """),
                         p,
@@ -168,11 +191,12 @@ class ArtistHistory:
                 )
             )
             return ArtistSummary(
-                key=key,
+                key=root,
+                resolved_from=resolved_from,
                 label=found["label"],
                 total_listens=found["total"],
                 genres=genres,
-                image_url=resolve_artwork(c, "artist", [key], p).get(key),
+                image_url=resolve_artwork(c, "artist", [root], p).get(root),
             )
 
     def rankings(
@@ -187,10 +211,10 @@ class ArtistHistory:
         _limit(limit)
         if dimension not in ("albums", "tracks"):
             raise HTTPException(400, "Invalid ranking dimension")
-        p = queries.params(key, minutes=minutes)
         with self._snapshot() as (c, generation, reference):
+            p, root, resolved_from = self._params(c, key, minutes=minutes)
             state = self._page_state(
-                cursor, ("artist-ranking", key, dimension, limit, minutes), generation, reference
+                cursor, ("artist-ranking", root, dimension, limit, minutes), generation, reference
             )
             self._identity(c, p)
             rows = queries.rankings(c, p, dimension, limit, state["after"])
@@ -201,7 +225,7 @@ class ArtistHistory:
                 "album" if dimension == "albums" else "track",
                 (r["key"] for r in rows),
                 p,
-                artist_key=key,
+                artist_key=root,
             )
             for row in rows:
                 row["image_url"] = covers.get(row["key"])
@@ -212,6 +236,8 @@ class ArtistHistory:
             return ArtistRankingPage.model_validate(
                 {
                     "dimension": dimension,
+                    "artist_key": root,
+                    "resolved_from": resolved_from,
                     "items": rows,
                     "generation": generation,
                     "next_cursor": next_cursor,
@@ -231,12 +257,12 @@ class ArtistHistory:
                 year = reference.astimezone(ZoneInfo(tz)).year
             if not 1 <= year <= 9999:
                 raise HTTPException(400, "Invalid year")
-            p = queries.params(key, tz, minutes)
+            p, root, resolved_from = self._params(c, key, tz, minutes)
             self._identity(c, p)
             years = list(
                 c.execute(
                     text(
-                        queries.MATCH
+                        queries.match(p)
                         + """
                 SELECT DISTINCT extract(year FROM day)::int AS year FROM selected ORDER BY year
             """
@@ -246,7 +272,7 @@ class ArtistHistory:
             )
             rows = c.execute(
                 text(
-                    queries.MATCH
+                    queries.match(p)
                     + """
                 SELECT day,round(sum(w))::bigint AS listens FROM selected
                 WHERE extract(year FROM day)=:year GROUP BY day ORDER BY day
@@ -256,6 +282,8 @@ class ArtistHistory:
             ).mappings()
             return ArtistHeatmap.model_validate(
                 {
+                    "artist_key": root,
+                    "resolved_from": resolved_from,
                     "year": year,
                     "years": years,
                     "timezone": tz,
@@ -273,9 +301,9 @@ class ArtistHistory:
             raise HTTPException(503, "Public event feeds unavailable")
         key = _key(artist_key)
         _limit(limit)
-        p = queries.params(key)
         with self._snapshot() as (c, generation, reference):
-            state = self._page_state(cursor, ("artist-recent", key, limit), generation, reference)
+            p, root, resolved_from = self._params(c, key)
+            state = self._page_state(cursor, ("artist-recent", root, limit), generation, reference)
             self._identity(c, p)
             rows = queries.recent(c, p, limit, state["after"])
             more = len(rows) > limit
@@ -284,6 +312,8 @@ class ArtistHistory:
             if more:
                 state["after"] = (rows[-1]["listened_at"].isoformat(), rows[-1]["id"])
                 next_cursor = cursor_store.issue(state)
+            primaries = {r["artists"][0]["key"] for r in rows if r["artists"]}
+            grouped = set(canon_lookup(c, primaries)) if p["members"] is not None else set()
             # Explicit allowlist: private ordering values never cross the DTO boundary.
             covers = resolve_song_artwork(
                 c,
@@ -297,6 +327,7 @@ class ArtistHistory:
                         release_name=r["raw_album"],
                         primary_artist_key=(r["artists"][0]["key"] if r["artists"] else None),
                         whitespace=p["whitespace"],
+                        grouped_artist=bool(r["artists"] and r["artists"][0]["key"] in grouped),
                     )
                     for r in rows
                 ],
@@ -309,6 +340,8 @@ class ArtistHistory:
                     )
                     for r, url in zip(rows, covers, strict=True)
                 ],
+                artist_key=root,
+                resolved_from=resolved_from,
                 generation=generation,
                 next_cursor=next_cursor,
             )
@@ -327,24 +360,34 @@ class ArtistHistory:
             raise HTTPException(400, "Too many keys")
         out: dict[str, list[dict[str, Any]]] = {}
         mbids: dict[str, str] = {}
-        names: dict[str, tuple[str, str]] = {}
+        names: dict[str, Pair | Grouped] = {}
         for key in dict.fromkeys(keys):
             try:
                 mbids[key] = str(UUID(key))
             except (ValueError, AttributeError):
                 if key.startswith("name:") and len(key) <= 2000:
                     out[key] = []
-                    pair = _name_pair(key)
-                    if pair is not None:
-                        names[key] = pair
+                    parsed = decode_name_key(key)
+                    if parsed is not None:
+                        names[key] = parsed
                 else:
                     raise HTTPException(400, "Invalid key") from None
         if mbids or names:
             with self._snapshot() as (c, _, _reference):
+                mapped = has_effective_map(c)  # S16: canonical credits BEFORE resolve_credits
                 for key, mbid in mbids.items():
-                    sets = queries.credit_sets(c, dimension, mbid)
+                    sets = queries.credit_sets(c, dimension, mbid, canon=mapped)
                     out[key] = queries.resolve_credits(sets)
-                for key, (artist, title) in names.items():
-                    sets = queries.name_credit_sets(c, dimension, artist, title)
+                for key, parsed in names.items():
+                    if isinstance(parsed, Grouped):
+                        members = group_members(c, parsed.canonical_key)
+                        if mapped and resolve_root(c, parsed.canonical_key) == parsed.canonical_key:
+                            sets = queries.grouped_credit_sets(c, dimension, parsed, members)
+                        else:
+                            sets = []
+                    else:
+                        sets = queries.name_credit_sets(
+                            c, dimension, parsed.artist, parsed.title, canon=mapped
+                        )
                     out[key] = queries.resolve_credits(sets)
         return {"credits": {key: out[key] for key in dict.fromkeys(keys)}}

@@ -17,10 +17,23 @@ from unicodedata import normalize
 
 from sqlalchemy import Connection, text
 
+from music_dashboard.domain.identity_keys import (
+    Grouped,
+    Pair,
+    decode_name_key,
+    encode_name_key,
+    name_key_artist,
+)
 from music_dashboard.infrastructure.artwork.store import artwork_dir, public_url
 from music_dashboard.infrastructure.artwork.urls import MBID, validate_image_url
 from music_dashboard.infrastructure.persistence.artist_cover_fallback import (
     artist_cover_fallbacks,
+)
+from music_dashboard.infrastructure.persistence.identity_map import (
+    canon_lookup,
+    group_members,
+    has_effective_map,
+    image_chains,
 )
 
 KINDS = ("artist", "album", "track")
@@ -41,8 +54,11 @@ def resolve_artwork(
     if entity_type not in KINDS:
         raise ValueError(f"Unsupported artwork type: {entity_type}")
     wanted = sorted({k for k in keys if k})
-    ids = [k for k in wanted if MBID.match(k)]
-    names = [k for k in wanted if k.startswith("name:")]
+    # Grouped artists (effective map): display image holder, root, then members (12.3).
+    chains = image_chains(c, wanted) if entity_type == "artist" else {}
+    lookup = sorted(set(wanted) | {k for chain in chains.values() for k in chain})
+    ids = [k for k in lookup if MBID.match(k)]
+    names = [k for k in lookup if k.startswith("name:")]
     found: dict[str, str] = {}
     for sql, batch in ((_BY_MBID, ids), (_BY_NAME, names)):
         if batch:
@@ -51,11 +67,48 @@ def resolve_artwork(
                 if valid:
                     found[key] = valid
     if entity_type == "artist":
-        missing = [k for k in ids + names if k not in found]
+        missing = [k for k in lookup if k not in found]
         if missing:
             found.update(artist_cover_fallbacks(c, missing, params))
+        if chains:
+            for key in wanted:
+                chain = chains.get(key)
+                if chain:
+                    hit = next((k for k in chain if k in found), None)
+                    if hit is not None:
+                        found[key] = found[hit]
+                    else:
+                        found.pop(key, None)
+        found = {k: v for k, v in found.items() if k in wanted}
+    else:
+        _grouped_name_covers(c, entity_type, names, found)
     directory = artwork_dir()
     return {key: public_url(directory, url) for key, url in found.items()}
+
+
+def _grouped_name_covers(c: Connection, kind: str, names: list[str], found: dict[str, str]) -> None:
+    """12.2/12.5.4: a Grouped id-less key without its own cover tries the 2-element keys of the
+    group's name-only members (root first) with the same title. Display only."""
+    todo: dict[str, list[str]] = {}
+    for key in names:
+        parsed = decode_name_key(key) if key not in found else None
+        if isinstance(parsed, Grouped):
+            members = group_members(c, parsed.canonical_key)
+            todo[key] = [
+                encode_name_key(Pair(m[5:], parsed.title)) for m in members if m.startswith("name:")
+            ]
+    candidates = sorted({k for cands in todo.values() for k in cands})
+    if not candidates:
+        return
+    rows: dict[str, str] = {
+        r[0]: r[1] for r in c.execute(text(_BY_NAME), {"kind": kind, "keys": candidates})
+    }
+    for key, cands in todo.items():
+        for cand in cands:
+            valid = validate_image_url(rows[cand]) if cand in rows else None
+            if valid:
+                found[key] = valid
+                break
 
 
 def _primary_artist_key(c: Connection, kind: str, key: str) -> str | None:
@@ -64,15 +117,15 @@ def _primary_artist_key(c: Connection, kind: str, key: str) -> str | None:
 
     dimension = "tracks" if kind == "track" else "albums"
     if MBID.match(key):
-        credits = q.resolve_credits(q.credit_sets(c, dimension, key))
+        credits = q.resolve_credits(q.credit_sets(c, dimension, key, canon=has_effective_map(c)))
         return credits[0]["key"] if credits else None
-    try:
-        pair = json.loads(key[5:])  # name:[folded artist, folded title]
-    except ValueError:
+    parsed = decode_name_key(key)
+    if parsed is None:
         return None
-    if isinstance(pair, list) and len(pair) == 2 and isinstance(pair[0], str) and pair[0]:
-        return "name:" + pair[0]
-    return None
+    artist = name_key_artist(parsed)
+    # Canonical artist key (a grouped member's `name:` key resolves to its root).
+    hit = canon_lookup(c, [artist]).get(artist)
+    return hit.key if hit else artist
 
 
 def resolve_ranked_artwork(
@@ -111,9 +164,13 @@ def fold(value: str | None, whitespace: str) -> str:
     return normalize("NFKC", value or "").strip(whitespace).casefold()
 
 
-def _name_key(artist: str | None, name: str | None, whitespace: str) -> str | None:
+def _name_key(
+    artist: str | None, name: str | None, whitespace: str, grouped: str | None = None
+) -> str | None:
     if not fold(name, whitespace):
         return None
+    if grouped:  # Grouped 3-element form (12.2): the artist is the canonical key
+        return encode_name_key(Grouped(grouped, fold(name, whitespace)))
     return "name:" + json.dumps(
         [fold(artist, whitespace), fold(name, whitespace)], ensure_ascii=False
     )
@@ -129,14 +186,19 @@ def song_keys(
     release_name: str | None,
     primary_artist_key: str | None,
     whitespace: str,
+    grouped_artist: bool = False,
 ) -> SongKeys:
-    """Ranking keys for a listen, as the rankings build them (no canonical-album merge)."""
+    """Ranking keys for a listen, as the rankings build them (no canonical-album merge).
+
+    `grouped_artist`: `primary_artist_key` is a canonical group key, so id-less keys take the
+    Grouped form."""
     album_id = release_group_mbid or release_mbid
+    g = primary_artist_key if grouped_artist else None
     return SongKeys(
         track=str(recording_mbid)
         if recording_mbid
-        else _name_key(artist_name, track_name, whitespace),
-        album=str(album_id) if album_id else _name_key(artist_name, release_name, whitespace),
+        else _name_key(artist_name, track_name, whitespace, g),
+        album=str(album_id) if album_id else _name_key(artist_name, release_name, whitespace, g),
         artist=primary_artist_key,
     )
 

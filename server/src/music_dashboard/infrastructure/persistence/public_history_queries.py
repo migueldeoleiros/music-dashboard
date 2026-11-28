@@ -13,11 +13,13 @@ from music_dashboard.infrastructure.persistence.artwork_resolver import (
     resolve_song_artwork,
     song_keys,
 )
+from music_dashboard.infrastructure.persistence.identity_map import canon_lookup
 from music_dashboard.infrastructure.persistence.statistics_queries import CASEFOLD, WHITESPACE
 from music_dashboard.presentation.api.schemas.history import ArtistCredit, HistoryItem
 
 GENERATION_SQL = """
-SELECT ingestion_generation, enrichment_generation, CURRENT_TIMESTAMP AS reference
+SELECT ingestion_generation, enrichment_generation, identity_generation,
+ CURRENT_TIMESTAMP AS reference
 FROM data_generation WHERE id = 1
 """
 
@@ -85,6 +87,7 @@ class SQLPublicHistory:
                 meta = conn.execute(text(GENERATION_SQL)).mappings().one()
                 current_generation = (
                     f"{meta['ingestion_generation']}:{meta['enrichment_generation']}"
+                    f":{meta['identity_generation']}"
                 )
                 if generation is not None and generation != current_generation:
                     raise HTTPException(409, "Listening data changed; reload feed")
@@ -100,6 +103,7 @@ class SQLPublicHistory:
                 rows = conn.execute(text(query), params).mappings().all()
                 visible = rows[:limit]
                 credits: dict[int, list[ArtistCredit]] = {}
+                grouped_keys: set[str] = set()
                 if visible:
                     artists = (
                         conn.execute(text(CREDITS_SQL), {"ids": [row["id"] for row in visible]})
@@ -108,9 +112,19 @@ class SQLPublicHistory:
                     )
                     if len(artists) > 10000:
                         raise HTTPException(503, "History temporarily unavailable")
-                    for artist in artists:
-                        item = credit(artist["artist_name"], artist["artist_mbid"])
-                        bucket = credits.setdefault(artist["listen_id"], [])
+                    raw = [
+                        (a["listen_id"], credit(a["artist_name"], a["artist_mbid"]))
+                        for a in artists
+                    ]
+                    # S15: grouped credits take the canonical key/label; credits of one listen
+                    # that collapse to the same canonical key keep the first.
+                    canon = canon_lookup(conn, {i.key for _, i in raw if i.key})
+                    for listen_id, item in raw:
+                        bucket = credits.setdefault(listen_id, [])
+                        hit = canon.get(item.key or "")
+                        if hit is not None:
+                            grouped_keys.add(hit.key)
+                            item = ArtistCredit(key=hit.key, label=hit.label)
                         if item not in bucket:
                             bucket.append(item)
                 covers = resolve_song_artwork(
@@ -127,6 +141,9 @@ class SQLPublicHistory:
                                 credits[row["id"]][0].key if credits.get(row["id"]) else None
                             ),
                             whitespace=WHITESPACE,
+                            grouped_artist=bool(
+                                credits.get(row["id"]) and credits[row["id"]][0].key in grouped_keys
+                            ),
                         )
                         for row in visible
                     ],

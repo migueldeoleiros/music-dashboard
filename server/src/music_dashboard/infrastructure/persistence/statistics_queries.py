@@ -473,6 +473,7 @@ TRACK_RANKING = f"""
 )
 """
 
+
 def _common(c: Connection) -> str:
     """Statement prefix for this snapshot: legacy text unless the effective map has groups."""
     return COMMON_MAPPED if has_effective_map(c) else COMMON
@@ -816,7 +817,11 @@ class SQLStatisticsQueries:
                         }
                         for r in c.execute(
                             text(
-                                _common(c) + ", totals AS (" + totals_sql(dimension) + ")" + PIE_SLICES
+                                _common(c)
+                                + ", totals AS ("
+                                + totals_sql(dimension)
+                                + ")"
+                                + PIE_SLICES
                             ),
                             {**params, "included": included},
                         ).mappings()

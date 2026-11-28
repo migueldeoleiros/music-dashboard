@@ -2,14 +2,21 @@
 
 from __future__ import annotations
 
+import json
 from typing import Any
 
 from sqlalchemy import Connection, text
 
+from music_dashboard.domain.identity_keys import Grouped
+from music_dashboard.infrastructure.persistence.identity_map import (
+    canon_lookup,
+    remap_credits,
+)
 from music_dashboard.infrastructure.persistence.statistics_queries import (
     ALBUM_RANKING,
     CASEFOLD,
     COMMON,
+    COMMON_MAPPED,
     FOLD,
     TRACK_RANKING,
     WHITESPACE,
@@ -48,10 +55,61 @@ WITH candidate_names AS (
 # established missing-metadata rules, while selected is restricted to this artist.
 SCOPED = MATCH + ", names AS (" + COMMON.split("), names AS (", 1)[1]
 
+# Effective-map variant (S10): listens credited to ANY member key of the requested group
+# (`:mbids` / `:names` hold the member MBIDs / folded name-only members). Used only when the
+# effective map is non-empty; the legacy statements above stay untouched otherwise.
+MATCH_GROUP = f"""
+WITH candidate_names AS (
+ SELECT DISTINCT artist_name AS name FROM listen_artists
+ WHERE cardinality(CAST(:names AS text[])) > 0 AND artist_mbid IS NULL
+ UNION SELECT DISTINCT artist_name FROM listens l
+ WHERE cardinality(CAST(:names AS text[])) > 0
+ AND NOT EXISTS (SELECT 1 FROM listen_artists a WHERE a.listen_id=l.id)
+), folded_names AS MATERIALIZED (
+ SELECT name, {FOLD} AS folded FROM candidate_names
+), matched AS MATERIALIZED (
+ SELECT a.listen_id AS id FROM listen_artists a
+ WHERE a.artist_mbid = ANY(CAST(:mbids AS uuid[]))
+ UNION
+ SELECT a.listen_id FROM listen_artists a WHERE a.artist_mbid IS NULL AND EXISTS (
+   SELECT 1 FROM folded_names n WHERE n.name=a.artist_name
+   AND n.folded = ANY(CAST(:names AS text[])))
+ UNION
+ SELECT l.id FROM listens l
+ WHERE NOT EXISTS (SELECT 1 FROM listen_artists a WHERE a.listen_id=l.id)
+ AND EXISTS (SELECT 1 FROM folded_names n WHERE n.name=l.artist_name
+   AND n.folded = ANY(CAST(:names AS text[])))
+), selected AS MATERIALIZED (
+ SELECT l.*, (l.listened_at AT TIME ZONE :tz)::date AS day,
+  CASE WHEN CAST(:minutes AS boolean)
+       THEN coalesce(d.duration_ms, (SELECT avg(duration_ms) FROM recording_durations), 0)
+            / 60000.0
+       ELSE 1.0 END AS w
+ FROM matched m JOIN listens l ON l.id=m.id
+ LEFT JOIN recording_durations d ON d.recording_mbid=l.recording_mbid
+)
+"""
+SCOPED_GROUP = MATCH_GROUP + ", names AS (" + COMMON_MAPPED.split("), names AS (", 1)[1]
 
-def params(key: str, tz: str = "UTC", minutes: bool = False) -> dict[str, Any]:
+
+def match(p: dict[str, Any]) -> str:
+    return MATCH_GROUP if p.get("members") is not None else MATCH
+
+
+def scoped(p: dict[str, Any]) -> str:
+    return SCOPED_GROUP if p.get("members") is not None else SCOPED
+
+
+def params(
+    key: str, tz: str = "UTC", minutes: bool = False, members: list[str] | None = None
+) -> dict[str, Any]:
+    """`key` is the canonical root when `members` (all member keys incl. the root) is given:
+    the effective map is non-empty and selection runs through MATCH_GROUP."""
     return {
         "key": key,
+        "members": members,
+        "mbids": [m for m in members or [] if not m.startswith("name:")],
+        "names": [m[5:] for m in members or [] if m.startswith("name:")],
         "mbid": None if key.startswith("name:") else key,
         "name": key[5:] if key.startswith("name:") else None,
         "casefold": CASEFOLD,
@@ -66,7 +124,7 @@ def identity(c: Connection, p: dict[str, Any]) -> dict[str, Any] | None:
     row = (
         c.execute(
             text(
-                SCOPED
+                scoped(p)
                 + """
  SELECT min(u.label) AS label, round(sum(s.w))::bigint AS total
  FROM unique_credits u JOIN selected s ON s.id=u.id
@@ -95,7 +153,7 @@ def rankings(
     }[dimension]
     rows = c.execute(
         text(
-            SCOPED
+            scoped(p)
             + extra
             + f"""
  , totals AS (
@@ -125,11 +183,11 @@ def recent(
     after: tuple[str, int] | None,
 ) -> list[dict[str, Any]]:
     # Page BEFORE projecting credits; each repeated listen stays a separate row.
-    return [
+    rows = [
         dict(row)
         for row in c.execute(
             text(
-                MATCH
+                match(p)
                 + f"""
  , page AS MATERIALIZED (
  SELECT * FROM selected WHERE CAST(:after_at AS text) IS NULL
@@ -166,9 +224,34 @@ def recent(
             },
         ).mappings()
     ]
+    if p.get("members") is not None:  # S14: canonical key/label, one credit per canonical key
+        canon = canon_lookup(c, {a["key"] for r in rows for a in r["artists"] if a["key"]})
+        if canon:
+            for r in rows:
+                r["artists"] = remap_credits(canon, r["artists"])
+    return rows
 
 
-def credit_sets(c: Connection, dimension: str, mbid: str) -> list[list[dict[str, Any]]]:
+def canonical_sets(c: Connection, sets: list[list[dict[str, Any]]]) -> list[list[dict[str, Any]]]:
+    """S16: credits of grouped artists take the canonical key/label and use the canonical key
+    as their `fold`, so 'same artist' means 'same canonical key' in `resolve_credits`."""
+    canon = canon_lookup(c, {x["key"] for credits in sets for x in credits if x["key"]})
+    if not canon:
+        return sets
+    return [
+        [
+            {"key": g.key, "fold": g.key, "label": g.label}
+            if (g := canon.get(x["key"] or "")) is not None
+            else x
+            for x in credits
+        ]
+        for credits in sets
+    ]
+
+
+def credit_sets(
+    c: Connection, dimension: str, mbid: str, canon: bool = False
+) -> list[list[dict[str, Any]]]:
     """Distinct ordered credit lists across listens of one album/track id (see resolve_credits)."""
     where = (
         "l.recording_mbid=CAST(:mbid AS uuid)"
@@ -205,7 +288,7 @@ def credit_sets(c: Connection, dimension: str, mbid: str) -> list[list[dict[str,
         if any(x["key"] is None for x in credits):
             return []
         out.append(credits)
-    return out
+    return canonical_sets(c, out) if canon else out
 
 
 def resolve_credits(sets: list[list[dict[str, Any]]]) -> list[dict[str, Any]]:
@@ -242,7 +325,7 @@ def resolve_credits(sets: list[list[dict[str, Any]]]) -> list[dict[str, Any]]:
 
 
 def name_credit_sets(
-    c: Connection, dimension: str, artist: str, title: str
+    c: Connection, dimension: str, artist: str, title: str, canon: bool = False
 ) -> list[list[dict[str, Any]]]:
     """Like credit_sets for a `name:[folded artist, folded title]` ranking bucket.
 
@@ -297,4 +380,47 @@ def name_credit_sets(
         if any(x["key"] is None for x in credits):
             return []
         out.append(credits)
-    return out
+    return canonical_sets(c, out) if canon else out
+
+
+def grouped_credit_sets(
+    c: Connection, dimension: str, key: Grouped, members: list[str]
+) -> list[list[dict[str, Any]]]:
+    """Credit sets of a GROUPED id-less ranking key (12.5.3): the listens whose projected
+    ranking key (the very projection the rankings use) equals the key. Canonical credits."""
+    values = "track_values" if dimension == "tracks" else "album_values"
+    p = params(key.canonical_key, members=members)
+    gkey = "name:" + json.dumps(["", key.title, key.canonical_key], ensure_ascii=False)
+    rows = c.execute(
+        text(
+            SCOPED_GROUP
+            + f"""
+ , sel AS MATERIALIZED (
+  SELECT s.id, s.artist_name FROM selected s JOIN {values} v ON v.id=s.id
+  WHERE v.key=:gkey AND v.state<>'missing'
+ ), raw AS (
+  SELECT s.id, a.position, a.artist_name AS name, a.artist_mbid::text AS mbid
+  FROM sel s JOIN listen_artists a ON a.listen_id=s.id
+  UNION ALL SELECT s.id, 0, s.artist_name, NULL FROM sel s
+  WHERE NOT EXISTS (SELECT 1 FROM listen_artists a WHERE a.listen_id=s.id)
+ ), cfolded AS (
+  SELECT name, {FOLD} AS folded FROM (SELECT DISTINCT name FROM raw) d
+ ), per AS (
+  SELECT r.id, jsonb_agg(jsonb_build_object(
+    'key', CASE WHEN coalesce(f.folded,'')='' THEN NULL
+                ELSE coalesce(r.mbid,'name:'||f.folded) END,
+    'fold', f.folded,
+    'label', coalesce(nullif(btrim(r.name,:whitespace),''),'[Missing artist]'))
+    ORDER BY r.position, r.name) AS credits
+  FROM raw r LEFT JOIN cfolded f ON f.name=r.name GROUP BY r.id
+ ) SELECT DISTINCT credits FROM per LIMIT 50
+ """
+        ),
+        {**p, "gkey": gkey},
+    ).scalars()
+    out = []
+    for credits in rows:
+        if any(x["key"] is None for x in credits):
+            return []
+        out.append(credits)
+    return canonical_sets(c, out)
