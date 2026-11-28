@@ -139,3 +139,29 @@ def test_api_role_grants(db, api_url):
         for t in ("entity_effective_map", "entity_identity_index", "entity_identity_words", "entity_search_state"):
             c.execute(text(f"SELECT 1 FROM {t} LIMIT 1"))
     api.dispose()
+
+
+def _index(db):
+    with db.connect() as c:
+        return {r.key: r.listens for r in c.execute(text("SELECT key, listens FROM entity_identity_index"))}
+
+
+def test_index_parity_and_delta(migrated_db):
+    with migrated_db.begin() as c:
+        add(c, "Alpha", A, n=2)
+        add(c, "Zed", None)
+        c.execute(text("INSERT INTO listens(user_name,listened_at,recording_msid,track_name,artist_name,release_name) "
+                       "VALUES ('t','2026-01-01',gen_random_uuid(),'t','Solo Credit-less','x')"))
+        identity_index.recompute_all(c)
+        assert identity_index.verify(c) == {"missing": 0, "mismatched": 0, "extra": 0}
+    assert _index(migrated_db) == {A: 2, "name:zed": 1, "name:solo credit-less": 1}
+    with migrated_db.begin() as c:
+        ids = "SELECT id FROM listens WHERE artist_name = 'Alpha'"
+        identity_index.subtract(c, ids)
+        c.execute(text("DELETE FROM listens WHERE artist_name = 'Alpha'"))
+        identity_index.subtract(c, "SELECT id FROM listens WHERE artist_name = 'Zed'")
+        identity_index.add(c, "SELECT id FROM listens WHERE artist_name = 'Zed'")
+        assert identity_index.finish_backfill(c) == {"missing": 0, "mismatched": 0, "extra": 0}
+    assert _index(migrated_db)[A] == 0 and _index(migrated_db)["name:zed"] == 1
+    with migrated_db.connect() as c:
+        assert c.execute(text("SELECT index_ready FROM entity_search_state")).scalar_one() is True

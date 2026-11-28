@@ -79,7 +79,7 @@ def lock_exclusive(c: Connection) -> None:
     c.execute(text("SELECT pg_advisory_xact_lock(:ns, :id)"), {"ns": LOCK_NS, "id": LOCK_ID})
 
 
-def subtract(c: Connection, ids_sql: str) -> None:
+def subtract(c: Connection, ids_sql: str, params: dict[str, Any] | None = None) -> None:
     """Remove the contribution of the listens in `ids_sql` (call BEFORE they change/vanish)."""
     lock_shared(c)
     c.execute(
@@ -88,14 +88,14 @@ def subtract(c: Connection, ids_sql: str) -> None:
  UPDATE entity_identity_index i SET listens = greatest(i.listens - a.n, 0)
  FROM agg a WHERE i.entity_type = 'artist' AND i.key = a.key"""
         ),
-        _params(),
+        _params(**(params or {})),
     )
 
 
-def add(c: Connection, ids_sql: str) -> None:
+def add(c: Connection, ids_sql: str, params: dict[str, Any] | None = None) -> None:
     """Add the contribution of the listens in `ids_sql` (call AFTER they changed/appeared)."""
     lock_shared(c)
-    p = _params()
+    p = _params(**(params or {}))
     c.execute(
         text(
             f"""WITH {_agg(keys_sql(ids_sql))}
