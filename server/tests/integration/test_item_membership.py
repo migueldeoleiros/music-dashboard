@@ -1,0 +1,97 @@
+# ruff: noqa: E501
+"""Per-(atom, legacy key) membership: separations hold on EVERY tier an atom's listens fall in,
+not only its dominant one (contract 16.1(b)/(v); 16.4 allows a dominant key for SEARCH only)."""
+
+import json
+import uuid
+
+import pytest
+from sqlalchemy import create_engine, text
+
+from music_dashboard.infrastructure.persistence import identity_index, item_projection
+from tests.integration.test_item_readers import Env, separate
+
+pytestmark = pytest.mark.integration
+
+M = "0c0c0c0c-0000-4000-8000-00000000000c"
+
+
+def pair(artist, title):
+    return "name:" + json.dumps([artist, title], ensure_ascii=False)
+
+
+P1, P2 = pair("x", "t"), pair("r", "t")
+GROUPED = 'name:["", "t", "name:r"]'
+
+
+def listen(c, n, artist, title, credit, day):
+    for i in range(n):
+        lid = c.execute(
+            text(
+                "INSERT INTO listens(user_name,listened_at,recording_msid,track_name,artist_name) "
+                "VALUES ('t',make_timestamptz(2026,1,:d,10,:m,0,'UTC'),CAST(:ms AS uuid),:t,:a) RETURNING id"
+            ),
+            {"d": day, "m": i, "ms": str(uuid.uuid4()), "t": title, "a": artist},
+        ).scalar_one()
+        c.execute(
+            text("INSERT INTO listen_artists VALUES (:l,0,:n,CAST(:m AS uuid))"),
+            {"l": lid, "n": credit[0], "m": credit[1]},
+        )
+
+
+@pytest.fixture
+def env(migrated_db, admin_url, api_url, monkeypatch):
+    from music_dashboard.application import artist_history as mod
+
+    writer = create_engine(admin_url)  # item_projection.refresh needs a real transaction
+    with writer.begin() as c:
+        # artist map: name:x -> name:r (both rows, root self row included)
+        for member in ("name:x", "name:r"):
+            c.execute(
+                text(
+                    "INSERT INTO entity_effective_map(entity_type,member_key,canonical_key,canonical_label,depth,display_name_key,display_image_key) "
+                    "VALUES ('artist',:m,'name:r','R',0,'name:r','name:r')"
+                ),
+                {"m": member},
+            )
+        # P1: 3 listens credited to another identity (legacy key = Pair, DOMINANT), 2 listens whose
+        # primary credit is the grouped artist (legacy key = Grouped key); P2: 4 grouped listens
+        listen(c, 3, "x", "t", ("Someone", M), 2)
+        listen(c, 2, "x", "t", ("x", None), 3)
+        listen(c, 4, "r", "t", ("r", None), 4)
+        for t in ("artist", "song", "album"):
+            identity_index.recompute_all(c, t)
+        item_projection.refresh(c, "song")
+        item_projection.refresh(c, "album")
+        c.execute(text("UPDATE entity_search_state SET index_ready=true, projection_ready=true"))
+    engine = create_engine(api_url)
+    monkeypatch.setattr(mod.settings, "fixture_mode", False)
+    yield Env(writer, engine)
+    engine.dispose()
+    writer.dispose()
+
+
+def plays(env):
+    return {k: i["listens"] for k, i in env.items("tracks").items()}
+
+
+def test_projection_keeps_one_membership_per_legacy_key(env):
+    with env.db.connect() as c:
+        rows = {
+            (r.atom, r.legacy_key): (r.dominant_occurrences, r.is_dominant)
+            for r in c.execute(text("SELECT * FROM entity_row_projection WHERE entity_type='song'"))
+        }
+    assert rows == {
+        (P1, P1): (3, True),
+        (P1, GROUPED): (2, False),
+        (P2, GROUPED): (4, True),
+    }
+
+
+def test_phase2_parity_without_rules_then_separation_holds_on_non_dominant_tier(env):
+    base = plays(env)
+    assert base == {P1: 3, GROUPED: 6}  # Phase 2: grouped pool P1+P2 on the grouped tier
+    with env.db.begin() as c:
+        separate(c, "song", P1, P2)
+    # the 2 grouped-tier listens of P1 must NOT stay pooled with P2 (separation enforced there too)
+    assert plays(env) == {P1: 5, GROUPED: 4}

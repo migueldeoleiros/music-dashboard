@@ -207,7 +207,6 @@ DECLARE
   v_comp text[] := '{}';
   v_anchor text;
   v_veto boolean;
-  v_any_veto boolean := false;
   v_oa text[] := '{}';
   v_oc text[] := '{}';
   v_order text[];
@@ -256,14 +255,14 @@ BEGIN
       IF v_pin THEN
         v_oa := v_oa || x; v_oc := v_oc || x;
       ELSIF v_veto THEN
-        v_any_veto := true; v_oa := v_oa || x; v_oc := v_oc || x;
+        v_oa := v_oa || x; v_oc := v_oc || x;
       ELSE
         v_comp := v_comp || x;
       END IF;
     END LOOP;
     FOREACH x IN ARRAY v_comp LOOP
       v_oa := v_oa || x;
-      v_oc := v_oc || (CASE WHEN v_any_veto AND cardinality(v_comp) = 1 THEN x ELSE p_pool END);
+      v_oc := v_oc || p_pool;  -- 16.1(v): Grouped key whatever the pool size
     END LOOP;
   END IF;
   RETURN QUERY SELECT u.a, u.c FROM unnest(v_oa, v_oc) AS u(a, c);
@@ -387,9 +386,9 @@ LANGUAGE sql STABLE SECURITY DEFINER
 SET search_path = pg_catalog, pg_temp
 AS $fn$
   -- atoms whose (post manual map) row key is the root's: the whole group (§6.4); cap+1 rows max
-  SELECT p.atom FROM public.entity_row_projection AS p
-   WHERE p.entity_type = p_type AND p.row_key = p_root
-   ORDER BY p.atom COLLATE "C" LIMIT p_cap + 1
+  SELECT q.atom FROM (SELECT DISTINCT p.atom FROM public.entity_row_projection AS p
+                       WHERE p.entity_type = p_type AND p.row_key = p_root) AS q
+   ORDER BY q.atom COLLATE "C" LIMIT p_cap + 1
 $fn$"""
 
 # --------------------------------------------------------------------------- commit
@@ -613,6 +612,7 @@ DECLARE
   v_ra text;
   v_rb text;
   v_conf bigint[];
+  v_pathops bigint[];
   v_sorted_digest bytea;
 BEGIN
   IF p_type IS NULL OR p_type NOT IN ('song', 'album') OR p_a IS NULL OR p_b IS NULL OR p_a = p_b
@@ -637,39 +637,47 @@ BEGIN
        WHERE i.entity_type = p_type AND i.key IN (v_lo, v_hi) AND i.listens > 0) < 2 THEN
     RAISE EXCEPTION USING ERRCODE = 'MD404', MESSAGE = 'atom_not_found';
   END IF;
-  -- active manual groups that already contain both atoms: ops on the forest path between their auto keys
-  SELECT p.auto_key INTO v_ka FROM public.entity_row_projection AS p WHERE p.entity_type = p_type AND p.atom = v_lo;
-  SELECT p.auto_key INTO v_kb FROM public.entity_row_projection AS p WHERE p.entity_type = p_type AND p.atom = v_hi;
-  v_ka := coalesce(v_ka, v_lo);
-  v_kb := coalesce(v_kb, v_hi);
-  SELECT coalesce(m.canonical_key, v_ka) INTO v_ra FROM (SELECT 1) AS d
-    LEFT JOIN public.entity_effective_map AS m ON m.entity_type = p_type AND m.member_key = v_ka;
-  SELECT coalesce(m.canonical_key, v_kb) INTO v_rb FROM (SELECT 1) AS d
-    LEFT JOIN public.entity_effective_map AS m ON m.entity_type = p_type AND m.member_key = v_kb;
+  -- active manual groups that already contain both atoms (through ANY pair of their memberships):
+  -- ops on the forest path between the auto keys
   v_conf := '{}'::bigint[];
-  IF v_ra = v_rb AND v_ka <> v_kb THEN
-    WITH RECURSIVE ua(k, op_id, depth) AS (
-      SELECT v_ka, NULL::bigint, 0
-      UNION ALL
-      SELECT o.target_key, o.op_id, u.depth + 1 FROM ua AS u
-        JOIN public.entity_merge_ops AS o
-          ON o.entity_type = p_type AND o.status = 'active' AND o.kind = 'merge' AND o.source_key = u.k
-       WHERE u.depth < 70
-    ), ub(k, op_id, depth) AS (
-      SELECT v_kb, NULL::bigint, 0
-      UNION ALL
-      SELECT o.target_key, o.op_id, u.depth + 1 FROM ub AS u
-        JOIN public.entity_merge_ops AS o
-          ON o.entity_type = p_type AND o.status = 'active' AND o.kind = 'merge' AND o.source_key = u.k
-       WHERE u.depth < 70
-    ), pathops AS (
-      (SELECT a.op_id FROM ua AS a WHERE a.op_id IS NOT NULL EXCEPT SELECT b.op_id FROM ub AS b WHERE b.op_id IS NOT NULL)
-      UNION
-      (SELECT b.op_id FROM ub AS b WHERE b.op_id IS NOT NULL EXCEPT SELECT a.op_id FROM ua AS a WHERE a.op_id IS NOT NULL)
-    ) SELECT coalesce(array_agg(x.op_id ORDER BY x.op_id), '{}'::bigint[]) INTO v_conf FROM pathops AS x;
-  ELSIF v_ka = v_kb THEN
-    v_conf := '{}'::bigint[];
-  END IF;
+  FOR v_ka, v_kb IN
+    SELECT DISTINCT a.k, b.k FROM
+      (SELECT p.auto_key AS k FROM public.entity_row_projection AS p
+        WHERE p.entity_type = p_type AND p.atom = v_lo
+       UNION SELECT v_lo WHERE NOT EXISTS (SELECT 1 FROM public.entity_row_projection AS p
+                                            WHERE p.entity_type = p_type AND p.atom = v_lo)) AS a,
+      (SELECT p.auto_key AS k FROM public.entity_row_projection AS p
+        WHERE p.entity_type = p_type AND p.atom = v_hi
+       UNION SELECT v_hi WHERE NOT EXISTS (SELECT 1 FROM public.entity_row_projection AS p
+                                            WHERE p.entity_type = p_type AND p.atom = v_hi)) AS b
+  LOOP
+    SELECT coalesce(m.canonical_key, v_ka) INTO v_ra FROM (SELECT 1) AS d
+      LEFT JOIN public.entity_effective_map AS m ON m.entity_type = p_type AND m.member_key = v_ka;
+    SELECT coalesce(m.canonical_key, v_kb) INTO v_rb FROM (SELECT 1) AS d
+      LEFT JOIN public.entity_effective_map AS m ON m.entity_type = p_type AND m.member_key = v_kb;
+    IF v_ra = v_rb AND v_ka <> v_kb THEN
+      WITH RECURSIVE ua(k, op_id, depth) AS (
+        SELECT v_ka, NULL::bigint, 0
+        UNION ALL
+        SELECT o.target_key, o.op_id, u.depth + 1 FROM ua AS u
+          JOIN public.entity_merge_ops AS o
+            ON o.entity_type = p_type AND o.status = 'active' AND o.kind = 'merge' AND o.source_key = u.k
+         WHERE u.depth < 70
+      ), ub(k, op_id, depth) AS (
+        SELECT v_kb, NULL::bigint, 0
+        UNION ALL
+        SELECT o.target_key, o.op_id, u.depth + 1 FROM ub AS u
+          JOIN public.entity_merge_ops AS o
+            ON o.entity_type = p_type AND o.status = 'active' AND o.kind = 'merge' AND o.source_key = u.k
+         WHERE u.depth < 70
+      ), pathops AS (
+        (SELECT a.op_id FROM ua AS a WHERE a.op_id IS NOT NULL EXCEPT SELECT b.op_id FROM ub AS b WHERE b.op_id IS NOT NULL)
+        UNION
+        (SELECT b.op_id FROM ub AS b WHERE b.op_id IS NOT NULL EXCEPT SELECT a.op_id FROM ua AS a WHERE a.op_id IS NOT NULL)
+      ) SELECT coalesce(array_agg(DISTINCT x.op_id ORDER BY x.op_id), '{}'::bigint[]) INTO v_pathops FROM pathops AS x;
+      v_conf := ARRAY(SELECT DISTINCT u FROM unnest(v_conf || v_pathops) AS u ORDER BY u);
+    END IF;
+  END LOOP;
   IF cardinality(v_conf) > 0 THEN
     IF NOT coalesce(p_undo_conflicting, false) THEN
       RAISE EXCEPTION USING ERRCODE = 'MD409', MESSAGE = 'conflicts_with_merges',
@@ -887,7 +895,8 @@ def upgrade() -> None:
       row_key text NOT NULL,
       dominant_occurrences bigint NOT NULL DEFAULT 0,
       occurrences bigint NOT NULL DEFAULT 0,
-      CONSTRAINT pk_entity_row_projection PRIMARY KEY (entity_type, atom),
+      is_dominant boolean NOT NULL DEFAULT true,
+      CONSTRAINT pk_entity_row_projection PRIMARY KEY (entity_type, atom, legacy_key),
       CONSTRAINT ck_entity_row_projection_entity_type CHECK (entity_type IN ('song','album'))
     )""")
     run(

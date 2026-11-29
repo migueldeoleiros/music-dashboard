@@ -272,8 +272,9 @@ class ItemMerge:
         rows = (
             c.execute(
                 text(
-                    "SELECT atom FROM entity_row_projection WHERE entity_type = :t AND row_key = :r "
-                    'ORDER BY atom COLLATE "C" LIMIT :n'
+                    "SELECT q.atom FROM (SELECT DISTINCT atom FROM entity_row_projection "
+                    "WHERE entity_type = :t AND row_key = :r) q "
+                    'ORDER BY q.atom COLLATE "C" LIMIT :n'
                 ),
                 {"t": t, "r": root, "n": MAX_ATOMS + 1},
             )
@@ -337,7 +338,7 @@ class ItemMerge:
                 int(
                     c.execute(
                         text(
-                            "SELECT coalesce(sum(occurrences), 0) FROM entity_row_projection "
+                            "SELECT coalesce(sum(dominant_occurrences), 0) FROM entity_row_projection "
                             "WHERE entity_type = :t AND row_key = :r"
                         ),
                         {"t": t, "r": key},

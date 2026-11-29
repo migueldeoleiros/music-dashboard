@@ -170,12 +170,12 @@ def final_item_keys(
 ) -> list[str | None]:
     """Final row key per (atom, legacy key) pair of individual listens (history/recent).
 
-    Same rule as the ranking SQL: the projection row's `row_key` when it exists, is ready and
-    was built for this legacy key; otherwise the manual map applied to the legacy key."""
+    Same rule as the ranking SQL: the `row_key` of the (atom, legacy key) projection membership when
+    it exists and the projection is ready; otherwise the manual map applied to the legacy key."""
     pairs = list(rows)
     atoms = sorted({a for a, _ in pairs if a})
     ready = False
-    proj: dict[str, tuple[str, str]] = {}
+    proj: dict[tuple[str, str], str] = {}
     if atoms:
         ready = bool(
             c.execute(
@@ -185,7 +185,7 @@ def final_item_keys(
         )
         if ready:
             proj = {
-                r[0]: (r[1], r[2])
+                (r[0], r[1]): r[2]
                 for r in c.execute(
                     text(
                         "SELECT atom, legacy_key, row_key FROM entity_row_projection "
@@ -200,8 +200,8 @@ def final_item_keys(
     for atom, key in pairs:
         if key is None:
             out.append(None)
-        elif atom in proj and proj[atom][0] == key:
-            out.append(proj[atom][1])
+        elif atom and (atom, key) in proj:
+            out.append(proj[(atom, key)])
         else:
             hit = mapped.get(key)
             out.append(hit.key if hit else key)

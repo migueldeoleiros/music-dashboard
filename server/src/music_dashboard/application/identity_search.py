@@ -499,7 +499,7 @@ rows00 AS (
          {sim} AS sim, p.atom IS NULL AS unresolved
     FROM best b
     JOIN entity_identity_index i ON i.entity_type = :t AND i.key = b.key
-    LEFT JOIN entity_row_projection p ON p.entity_type = :t AND p.atom = b.key
+    LEFT JOIN entity_row_projection p ON p.entity_type = :t AND p.atom = b.key AND p.is_dominant
    WHERE i.listens > 0 {scope}
 ),
 rows0 AS (
@@ -527,7 +527,7 @@ SELECT EXISTS (
 
 _DETAILS_SQL = """
 WITH g AS (
-  SELECT p.row_key AS root, i.key, i.label, i.listens, i.first_at, i.last_at, i.artist_keys,
+  SELECT DISTINCT p.row_key AS root, i.key, i.label, i.listens, i.first_at, i.last_at, i.artist_keys,
          i.album_label, i.track_count, i.duration_ms
     FROM entity_row_projection p
     JOIN entity_identity_index i ON i.entity_type = p.entity_type AND i.key = p.atom

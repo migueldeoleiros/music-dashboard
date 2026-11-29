@@ -211,7 +211,7 @@
     },
     {
       "id": "V8-artist-induced-veto",
-      "note": "separation vetoes the automatic-derived pooling: both keep legacy Pair keys",
+      "note": "separation vetoes the automatic-derived pooling: the removed atom keeps its Pair key, the one-member pool still emits the Grouped key (16.1(v))",
       "kind": "song_idless_pool",
       "artist_map": {
         "name:x": "R"
@@ -236,7 +236,7 @@
       "expect": {
         "keys": {
           "name:[\"x\",\"t\"]": "name:[\"x\",\"t\"]",
-          "name:[\"r\",\"t\"]": "name:[\"r\",\"t\"]"
+          "name:[\"r\",\"t\"]": "name:[\"\",\"t\",\"R\"]"
         }
       }
     },

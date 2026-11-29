@@ -49,8 +49,8 @@ def partition(
 
     KEY mode (id-less pools): pinned atoms and vetoed atoms are removed before pooling and keep
     their own Pair key. The pooled component maps to ``pool_key`` (Grouped key) whatever its size
-    (Phase 2 parity), except when separation vetoes left a one-member pool: that member keeps its
-    Pair key (V8; §5.3 "otherwise keeps the legacy Pair key").
+    (Phase 2 parity), also when separation vetoes left a one-member pool (§16.1(v): only REMOVED
+    atoms emit Pair keys).
     """
     plays: dict[str, int] = {}
     for atom, n in atoms:
@@ -73,18 +73,15 @@ def partition(
                 out[x] = anchor
         return out
     pool: list[str] = []
-    any_veto = False
     for x in order:
         if x in pinned:
             out[x] = x
         elif _vetoed(x, pool, separations):
-            any_veto = True
             out[x] = x
         else:
             pool.append(x)
-    collapse = any_veto and len(pool) == 1
     for x in pool:
-        out[x] = x if collapse else pool_key
+        out[x] = pool_key
     return out
 
 
