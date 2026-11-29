@@ -74,3 +74,15 @@ not measured.
 
 - Fuzzy mode on real (non-synthetic) title distributions.
 - Multi-user write contention beyond the serialized-writer tests.
+
+## Rows visited vs emitted (D4, 200k atoms, EXPLAIN ANALYZE BUFFERS)
+
+`BRANCH_WINDOW` bounds rows emitted, not rows visited. Measured (`MD_PERF=1`, test_item_perf_gate):
+
+| case | exec | note |
+| --- | --- | --- |
+| scope=artist, ~40 qualifying atoms, broad prefix | 10 ms | planner drives from the `artist_keys` GIN (1.2k buffers) |
+| same, no exclusion | 10 ms | |
+| alias-heavy: 200 source-group atoms match the query | 25 ms | exclusion is a hash anti join over the group; ~2000 rows removed by filter |
+
+There is no proven visited-row cap: the bound is the 2 s statement timeout plus this plan gate.

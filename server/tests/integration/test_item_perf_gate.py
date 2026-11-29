@@ -83,6 +83,59 @@ def test_candidates_p95_at_200k_atoms(migrated_db, admin_url, api_url):
     )
     assert res.truncated and max(ext) < 2000
 
+    # D4: rows VISITED, not only emitted. EXPLAIN (ANALYZE, BUFFERS) of (1) a sparse scope behind a
+    # broad prefix (scope=artist: ~40 of 200k atoms qualify) and (2) an alias-heavy source (200 atoms
+    # of the source group match the query and are excluded before the window).
+    from sqlalchemy import String, bindparam
+
+    from music_dashboard.application.identity_search import _item_sql, escape_like
+
+    with eng.begin() as c:
+        c.execute(
+            text(
+                "UPDATE entity_row_projection SET row_key = :s WHERE entity_type='song' AND atom IN "
+                "(SELECT key FROM entity_identity_index WHERE entity_type='song' "
+                " AND key LIKE 'name:[\"artist 3\"%' LIMIT 200)"
+            ),
+            {"s": src},
+        )
+        c.execute(text("ANALYZE entity_row_projection"))
+    cases = {
+        "sparse scope": dict(scoped=True, excluding=True, ak=["name:artist 7"]),
+        "alias-heavy exclusion": dict(scoped=False, excluding=True),
+        "sparse scope, no exclusion": dict(scoped=True, excluding=False, ak=["name:artist 7"]),
+    }
+    for name, kw in cases.items():
+        ak = kw.pop("ak", None)
+        sql = _item_sql(
+            fuzzy=False, long_query=True, excluding=kw["excluding"], scoped=kw["scoped"]
+        )
+        stmt = text("EXPLAIN (ANALYZE, BUFFERS, COSTS OFF) " + sql).bindparams(
+            *(
+                bindparam(n, type_=String(), literal_execute=True)
+                for n in ("q", "qp")
+                if f":{n}" in sql
+            )
+        )
+        params: dict = {"t": "song", "q": "title", "qp": escape_like("title") + "%"}
+        if kw["excluding"]:
+            params["excl"] = src
+        if ak:
+            params["ak"] = ak
+        with eng.connect() as c:
+            plan = "\n".join(r[0] for r in c.execute(stmt, params))
+        ms = float(__import__("re").findall(r"Execution Time: ([0-9.]+)", plan)[0])
+        hit = sum(
+            int(x)
+            for x in __import__("re").findall(
+                r"shared hit=(\d+)", plan.splitlines()[-3] if False else plan
+            )
+        )
+        scanned = [int(x) for x in __import__("re").findall(r"Rows Removed by Filter: (\d+)", plan)]
+        print(f"PERF D4 {name}: exec={ms:.1f}ms removed_by_filter={scanned} shared_hit_sum={hit}")
+        print(plan)
+        assert ms < 150, plan
+
     # Fuzzy mode: index-driven plan (no seq scan of the identity index) on varied folds.
     with eng.begin() as c:
         c.execute(text("CREATE EXTENSION IF NOT EXISTS pg_trgm"))

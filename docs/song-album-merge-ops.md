@@ -100,3 +100,11 @@ downgrade FAILS CLOSED; move or drop it deliberately. Neither archive is readabl
 | `entity_separation_rules`, `entity_row_projection`, `entity_bucket_primary` | SELECT | SELECT/INSERT/UPDATE/DELETE |
 | `entity_merge_overrides`, `entity_merge_ops` | none | SELECT/INSERT/UPDATE/DELETE |
 | `entity_merge_ops_archive_0011`, `entity_merge_overrides_archive` | none | (created by downgrade) |
+
+## Preview locking (round 3)
+
+Public preview is one REPEATABLE READ, READ ONLY transaction (ACCESS SHARE locks only, no sequence use).
+The prospective conflict set comes from `entity_item_merge_overlay`, a STABLE function sharing
+`md_item_partition` with the commit. Previews cannot block or starve commit/refresh/sync (tests:
+`test_preview_uses_one_snapshot_and_takes_no_writer_locks`, `test_fifty_parallel_previews_...`).
+A fresh song/album undo fails closed (503 `search_unavailable`) while membership is not ready.
