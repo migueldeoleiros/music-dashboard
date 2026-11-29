@@ -426,8 +426,9 @@ by the client library; query keys `['merge-candidates', …]`, `['merge-preview'
 across opens (gcTime 0).
 
 ### 8.3 Menu/page contract (R4)
-Artist page top-right `⋯` menu, items in order: **Merge…** (always visible, even when locked),
-**Search on YouTube Music** (`ytMusicSearchUrl(label)`, `target=_blank rel="noopener noreferrer"`,
+Artist page top-right Material `more_vert` menu button (bare icon; chrome only on hover), items in order:
+**Merge** (always visible, even when locked), **Search** (accessible name "Search on YouTube Music";
+`ytMusicSearchUrl(label)`, `target=_blank rel="noopener noreferrer"`,
 public, independent of merge eligibility). `ArtistPage` consumes `resolved_from` (replaceState),
 passes canonical key to subviews/query keys, and on commit success: `invalidateQueries` (all but
 `refresh`), `replaceState` to `artistHref(canonical_key)` when the current page's key was the source.
