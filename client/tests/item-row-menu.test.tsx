@@ -51,7 +51,7 @@ it('plain, ctrl and middle clicks never open the menu and are not prevented', ()
   }
 })
 
-it('Shift+F10 and the ContextMenu key on the focused link open the menu; Escape restores focus to it', () => {
+it('Shift+F10 and the ContextMenu key on the focused link open the menu; Escape restores focus to the row opener (§16.7)', () => {
   show()
   link().focus()
   fireEvent.keyDown(link(), { key: 'F10', shiftKey: true })
@@ -59,7 +59,7 @@ it('Shift+F10 and the ContextMenu key on the focused link open the menu; Escape 
   expect(document.activeElement).toBe(screen.getAllByRole('menuitem')[0])
   fireEvent.keyDown(document.activeElement!, { key: 'Escape' })
   expect(menu()).toBeNull()
-  expect(document.activeElement).toBe(link())
+  expect(document.activeElement).toBe(screen.getByRole('button', { name: /^Actions for/ }))
   fireEvent.keyDown(link(), { key: 'ContextMenu' })
   expect(menu()).toBeTruthy()
 })
@@ -210,5 +210,19 @@ it('Escape with focus inside the menu closes only once and restores focus', () =
   fireEvent.keyDown(link(), { key: 'F10', shiftKey: true })
   fireEvent.keyDown(document.activeElement!, { key: 'Escape' })
   expect(menu()).toBeNull()
-  expect(document.activeElement).toBe(link())
+  expect(document.activeElement).toBe(screen.getByRole('button', { name: /^Actions for/ }))
+})
+
+it('Escape falls back to the list container when the row disappeared while the menu was open', () => {
+  const { rerender } = render(<AppProviders client={client}><ol data-item-list="" tabIndex={-1} data-testid="list"><SongRow song={eligible} /></ol></AppProviders>)
+  fireEvent.keyDown(link(), { key: 'F10', shiftKey: true })
+  expect(menu()).toBeTruthy()
+  // the row is removed from the list (e.g. refetch after a merge) but the container stays
+  const container = screen.getByTestId('list')
+  const row = container.querySelector('li')!
+  act(() => { row.remove() })
+  fireEvent.keyDown(document.body, { key: 'Escape' })
+  expect(menu()).toBeNull()
+  expect(document.activeElement).toBe(container)
+  rerender(<AppProviders client={client}><div /></AppProviders>)
 })

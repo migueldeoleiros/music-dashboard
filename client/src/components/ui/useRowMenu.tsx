@@ -52,9 +52,13 @@ type Open = { anchor: RowMenuAnchor; initial: 'first' | 'last' }
 type Press = { pointerId: number; x: number; y: number; row: HTMLElement }
 
 const inside = (event: { currentTarget: Element; target: EventTarget }) => event.currentTarget.contains(event.target as Node)
-/** Focus fallback when nothing is focused (touch): the row's own opener button, so Escape still restores focus somewhere real. */
-const openerOf = (row: Element) => row.querySelector<HTMLElement>('.row-menu-opener')
-const focusedElement = () => (document.activeElement instanceof HTMLElement && document.activeElement !== document.body ? document.activeElement : null)
+const rowOf = (element: Element) => element.closest<HTMLElement>('[data-item-key]') ?? (element as HTMLElement)
+/** Escape target (§16.7): the row's named opener first, then the list container if the row is gone. */
+function focusAfterClose(row: HTMLElement | null, container: HTMLElement | null) {
+  const opener = row?.isConnected ? row.querySelector<HTMLElement>('.row-menu-opener') : null
+  const target = opener ?? (container?.isConnected ? container : null)
+  target?.focus()
+}
 
 /**
  * After a long press fired: swallow the trailing click (so a link under the finger does not navigate) and the
@@ -96,15 +100,15 @@ export function useRowMenu(config: RowMenuConfig | null): { rowProps: Record<str
   const [open, setOpen] = useState<Open | null>(null)
   const press = useRef<(Press & { timer: number }) | null>(null)
   const cancelScroll = useRef<(() => void) | null>(null)
-  const restore = useRef<HTMLElement | null>(null)
+  const restore = useRef<{ row: HTMLElement; container: HTMLElement | null } | null>(null)
 
-  const show = useCallback((anchor: RowMenuAnchor, restoreTo: HTMLElement | null, initial: 'first' | 'last' = 'first') => {
-    restore.current = restoreTo
+  const show = useCallback((anchor: RowMenuAnchor, row: HTMLElement, initial: 'first' | 'last' = 'first') => {
+    restore.current = { row, container: row.closest<HTMLElement>('[data-item-list]') }
     setOpen({ anchor, initial })
   }, [])
   const close = useCallback((restoreFocus: boolean) => {
     setOpen(null)
-    if (restoreFocus && restore.current?.isConnected) restore.current.focus()
+    if (restoreFocus && restore.current) focusAfterClose(restore.current.row, restore.current.container)
   }, [])
 
   const stopPress = useCallback(() => {
@@ -123,7 +127,7 @@ export function useRowMenu(config: RowMenuConfig | null): { rowProps: Record<str
     stopPress()
     const box = current.row.getBoundingClientRect()
     guardAfterLongPress()
-    show({ x: box.left, y: box.bottom + 4, flipY: box.top }, focusedElement() ?? openerOf(current.row))
+    show({ x: box.left, y: box.bottom + 4, flipY: box.top }, current.row)
   }, [show, stopPress])
 
   if (!config) return { rowProps: {}, children: null }
@@ -133,7 +137,7 @@ export function useRowMenu(config: RowMenuConfig | null): { rowProps: Record<str
     if (event.shiftKey) return // the native menu stays reachable with Shift
     event.preventDefault()
     if (press.current) return fire() // Android: the native long-press contextmenu raced the timer
-    show({ x: event.clientX, y: event.clientY, flipY: event.clientY }, focusedElement() ?? openerOf(event.currentTarget))
+    show({ x: event.clientX, y: event.clientY, flipY: event.clientY }, rowOf(event.currentTarget))
   }
   const onPointerDown = (event: PointerEvent<HTMLElement>) => {
     if (!inside(event) || event.pointerType !== 'touch') return
@@ -161,7 +165,7 @@ export function useRowMenu(config: RowMenuConfig | null): { rowProps: Record<str
     event.preventDefault()
     const target = event.target as HTMLElement
     const box = target.getBoundingClientRect()
-    show({ x: box.left, y: box.bottom + 4, flipY: box.top }, target)
+    show({ x: box.left, y: box.bottom + 4, flipY: box.top }, rowOf(event.currentTarget))
   }
 
   const onOpenerKey = (event: KeyboardEvent<HTMLButtonElement>) => {
@@ -169,12 +173,12 @@ export function useRowMenu(config: RowMenuConfig | null): { rowProps: Record<str
     event.preventDefault()
     event.stopPropagation()
     const box = event.currentTarget.getBoundingClientRect()
-    show({ x: box.left, y: box.bottom + 4, flipY: box.top }, event.currentTarget, event.key === 'ArrowUp' ? 'last' : 'first')
+    show({ x: box.left, y: box.bottom + 4, flipY: box.top }, rowOf(event.currentTarget), event.key === 'ArrowUp' ? 'last' : 'first')
   }
   const onOpenerClick = (event: MouseEvent<HTMLButtonElement>) => {
     if (open) return close(false)
     const box = event.currentTarget.getBoundingClientRect()
-    show({ x: box.left, y: box.bottom + 4, flipY: box.top }, event.currentTarget)
+    show({ x: box.left, y: box.bottom + 4, flipY: box.top }, rowOf(event.currentTarget))
   }
 
   return {
