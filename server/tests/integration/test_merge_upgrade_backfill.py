@@ -91,3 +91,63 @@ def test_downgrade_preserves_ops_in_archive_and_fails_closed_on_existing_archive
     command.downgrade(cfg, "0009")
     with fresh_db.connect() as c:
         assert c.execute(text("SELECT count(*) FROM entity_merge_ops_archive")).scalar_one() == 1
+
+
+def _seed_item_ops(fresh_db):
+    from tests.integration.test_item_merge_sql import commit, ids, seed_atom, separate
+
+    a, b, c3 = ids(3)
+    with fresh_db.begin() as c:
+        c.execute(text("UPDATE entity_search_state SET index_ready=true, projection_ready=true"))
+        for x in (a, b, c3):
+            seed_atom(c, "song", x, plays=3)
+        sep = int(separate(c, "song", a, b)["operation_id"])
+        merged = commit(c, "song", a, b, ov=[sep])
+        second = commit(c, "song", c3, b, ov=[sep])  # I-OVR: the group holds the pair
+    return sep, int(merged["operation_id"]), int(second["operation_id"])
+
+
+def test_0011_downgrade_archives_item_ops_and_override_links(fresh_db, admin_url):
+    cfg = alembic_cfg(admin_url)
+    command.upgrade(cfg, "head")
+    sep, merged, second = _seed_item_ops(fresh_db)
+    command.downgrade(cfg, "0010")
+    with fresh_db.connect() as c:
+        assert c.execute(text("SELECT version_num FROM alembic_version")).scalar_one() == "0010"
+        archived = {
+            r[0]: r[1]
+            for r in c.execute(
+                text("SELECT op_id, kind FROM entity_merge_ops_archive_0011 ORDER BY op_id")
+            )
+        }
+        assert archived[sep] == "separation" and archived[merged] == "merge" and len(archived) == 3
+        assert archived[second] == "merge"
+        assert c.execute(
+            text("SELECT op_id, separation_op_id FROM entity_merge_overrides_archive ORDER BY 1")
+        ).all() == [(merged, sep), (second, sep)]
+        assert c.execute(text("SELECT count(*) FROM entity_merge_ops")).scalar_one() == 0
+        # the artist-level 0010 archive name stays free for the next downgrade step
+        assert c.execute(text("SELECT to_regclass('entity_merge_ops_archive')")).scalar() is None
+        assert not c.execute(
+            text("SELECT has_table_privilege('music_api','entity_merge_ops_archive_0011','SELECT')")
+        ).scalar_one()
+
+
+@pytest.mark.parametrize(
+    "existing", ["entity_merge_ops_archive_0011", "entity_merge_overrides_archive"]
+)
+def test_0011_downgrade_fails_closed_when_an_archive_exists(fresh_db, admin_url, existing):
+    cfg = alembic_cfg(admin_url)
+    command.upgrade(cfg, "head")
+    _seed_item_ops(fresh_db)
+    with fresh_db.begin() as c:
+        c.execute(text(f"CREATE TABLE {existing} AS SELECT 1 AS keep_me"))
+    with pytest.raises(Exception, match="already exists"):
+        command.downgrade(cfg, "0010")
+    with fresh_db.connect() as c:
+        assert c.execute(text("SELECT version_num FROM alembic_version")).scalar_one() == "0011"
+        assert c.execute(text(f"SELECT keep_me FROM {existing}")).scalar_one() == 1
+        assert c.execute(text("SELECT count(*) FROM entity_merge_ops")).scalar_one() == 3
+    with fresh_db.begin() as c:
+        c.execute(text(f"DROP TABLE {existing}"))
+    command.downgrade(cfg, "0010")  # deliberate cleanup unblocks it
