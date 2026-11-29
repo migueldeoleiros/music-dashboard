@@ -9,6 +9,7 @@ or SQL signatures; artist fixtures stay byte-identical. Where this file says "un
 behaviour is the baseline. Precedence: this file overrides `[EM §7.2-7.3]` (design-level hooks) and
 `[EM §11.10]` last paragraph; those hooks are replaced by §§2-6 below.
 Fixtures: `contracts/fixtures/entity-merge-songs-albums/` (index in §15).
+**§16 (plan-review amendments) is normative and overrides any conflicting statement in §§1-15.**
 
 Terms. **Song** = a track row of rankings/history. **Album** = an album row of rankings. **Atom** =
 raw-derived identity that exists before any merge/grouping: song atom = recording MBID or id-less
@@ -518,7 +519,7 @@ click. Error map: `separation_conflict`/`stale_preview` → re-preview (new warn
 `source_unavailable` → inline `unavailable_reason` from the failed preview, back to search;
 `cycle`/`*_not_canonical`/`group_too_large`/`*_not_found`/`origin_rejected`/`editor_auth_unavailable`/
 `invalid_request` → messages per the artist table with noun substitution; `unavailable`/`busy`/network →
-**Check result** flow `[EM §12.5.7]`.
+**Check result** flow `[EM §12.5.7]` for `unavailable`/network only; `busy` is known-not-committed (§16.5).
 11.5 **After success:** `bumpDataEpoch()` + react-query invalidation of everything but `refresh`
 (same predicate as artist merge); paged feeds reset (`usePagedFeed`); `credits` caches refetch; the menu
 and dialog close; a `role="status"` line "Merged ‘X’ into ‘Y’." is announced; focus returns to the row
@@ -622,4 +623,114 @@ never auto-submits, warning step, cache refresh, focus restoration; (9) no live-
 Format and conventions as `contracts/fixtures/entity-merge/README.md`: `{"note"?, "status", "headers",
 "body"}`; `Cache-Control: no-store` on merge routes; placeholder tokens. See that directory's
 `README.md` for the file index; `semantics_vectors.json` is the shared test-vector file for §5.5;
-`host_tool_*.txt` are normative output samples for §6.8.
+`host_tool_list.txt`, `host_separate_conflict.txt`, `host_verify.txt` are normative output samples for §6.8.
+
+---------------------------------------------------------------------------------------------------
+## 16. Amendments from independent plan review (round 1) — normative, overrides §§1-15
+
+16.1 **One projection (replaces §5.1-5.4 where they differ).** The projection is defined **per listen
+occurrence**, in this order: (a) Phase 2 legacy projection unchanged (coordinate precedence
+`[EM §12.5.1]`, global `kid_map` for non-grouped listens, scoped `grouped_albums` tier for grouped
+buckets `[EM §12.5.2]`) yields the legacy key/bucket; (b) the item stage only *subtracts or re-anchors*
+inside one legacy automatic cluster/bucket using the partition rule; (c) the manual map applies last.
+**With no song/album rules the item stage is the identity function and the Phase 2 SQL text is used.**
+Partition rule refinements: (i) the total order is `(atom ∈ P ? 0 : 1, -plays, atom)` with `plays` =
+the legacy pooled plays of that tier; (ii) every union tests the candidate against the **full raw-atom
+set** of the component, including earlier joiners (id-less Pair joiners are compared with each other and
+with ids); (iii) **ID mode** (canonical is an id: A1, `grouped_albums`): a pinned id may be the anchor;
+other pinned ids are singles; (iv) **KEY mode** (id-less Pair/Grouped pools): pinned atoms and atoms
+cannot-linked with the pooled set are removed *before* pooling and keep their legacy Pair key; they never
+anchor (a pool has no anchor atom: its key is the Grouped key); (v) **encoding:** the pooled component
+emits the Grouped key whenever the listen's grouped coordinate resolved to it in Phase 2, **regardless of
+its size** (so `S=∅,P=∅` equals Phase 2 even for a one-member pool); only removed atoms emit Pair keys.
+A pinned Grouped endpoint (manual op on a Grouped key) stays dormant while no pool emits it. Additional
+vectors V16-V19 in `semantics_vectors.json` (reused kid across buckets, two separated Pair joiners,
+pinned Grouped endpoint, one-member pool). The pure-Python reference models listen occurrences, not
+atoms.
+16.2 **Conflict computation, invariant, undo (replaces §6.4-6.7 where they differ).** Preview and
+commit simulate the **same prospective projection including the new pins** and compute `conflicts` =
+**all** active separations with both atoms inside the resulting group (cross-side *and* already inside
+either input group). Override ids ≤ 200 (body limit stays 4096 B); more than 200 conflicts ⇒ preview
+409 `group_too_large` (`details[0]="separation_conflicts"`), never a token no POST can satisfy.
+**I-OVR is a commit-time invariant only.** "Groups only shrink" is false across sync/enrichment/artist
+changes, so: (a) undoing another op cannot invalidate an op's acknowledgement, because the
+acknowledged ids are stored and a later group is a subset of it only if no atoms were added; (b)
+residual **L-P3-1:** a later data change (new atom joining a manual group through the automatic stage,
+artist merge/undo moving atoms) can place separated atoms in one manual group without an
+acknowledgement. Automatic stages never *add* separated atoms to each other (partition rule); the
+residual exists only through manual groups. It is detected, not auto-healed: the index writers and
+`verify --separations` report `violation` (op ids + separation ids) and `list` flags it; readers do
+not change; the host remedy is `undo` of the op or an explicit re-acknowledged re-merge. No silent
+rejoin is introduced by any automatic rule. `separate --undo-conflicting` undoes exactly the active
+merge ops **on the forest path between the two atoms' row keys** (listed before execution).
+16.3 **Definer authority (replaces §9.2 signature).** `entity_item_merge_commit(p_type text, p_source
+text, p_target text, p_idem uuid, p_expected_version bigint, p_token_ok boolean, p_name_from text,
+p_image_from text, p_override_ids bigint[])` — **no caller-supplied atom arrays.** The function
+derives membership itself with `public.entity_group_atoms(type, root, cap)` (definer reads `listens`/
+index under the locked snapshot, bounded by the same caps), permits only `song|album`, validates
+`p_override_ids` against active **same-type** separations, and ignores/rejects others. Only
+`kind='merge'` ops feed graph traversal in `entity_effective_compute`; only `kind='separation'` feeds
+`entity_separation_rules` (explicit `WHERE kind=…` in both; test with mixed rows). Remaining honest
+boundary: `p_token_ok`/browser auth `[EM §11.2]`. Tests T-P add: direct `music_api` call with
+wrong type (`artist` through the item function and vice versa) rejected, non-separation or other-type
+override ids rejected, post-0011 privilege matrix on an upgraded pre-0011 dump.
+16.4 **Search/eligibility storage and bounds (replaces §7.4/§3.4 mechanics).** Add
+`entity_row_projection(entity_type, atom, row_key, dominant_occurrences)` (R5-maintained inside the
+sync/rebuild/commit/undo/separate/artist-merge transactions for affected clusters; per-type
+`projection_ready` in `entity_search_state`; not ready ⇒ 503 `search_unavailable`) and
+`entity_bucket_primary(entity_type, bucket_key, distinct_primary int, primary_keys text[≤3])`
+(exact distinct count of position-0 identities per id-less bucket, **after** artist canonicalization at
+read time through the small map). Eligibility rule 3 reads only this table (one indexed batch per
+page); candidate search joins the projection **before** the 200-row cap, excludes the source group in
+SQL, and collapses to roots; `truncated` is true when the cap was hit or any hit was unresolved.
+T-K asserts equality at **listen level** (every occurrence's ranking key equals `row_key` of its atom
+unless `dominant_occurrences` shows a legacy dual-coordinate split, in which case search shows the
+dominant key and preview/commit validate against the live projection). Bounded work = rows visited ≤
+~2000 per request (EXPLAIN gate), not only rows returned. The eligibility statement runs inside a
+**savepoint** with its own `statement_timeout`; on timeout the savepoint rolls back and rule 4 applies
+to the page's id-less rows while the page transaction continues. Tests: hot bucket, alias-heavy source
+exclusion before the cap, timeout recovery in the same snapshot.
+16.5 **Single guard/recovery order (replaces §8.2/§8.3/§9.2 ordering).** Commit: unavailable → origin →
+session → bounded body parse (shape, `override_separation_ids` ≤ 200) → engine → function: **lock →
+replay lookup/digest conflict (works for expired token, stale version, undone op) → verify signed token
+and `mapping_version` → normalized override set equals the token's `sp` (mismatch after a verified
+token = 400 `invalid_request`) → key shape → liveness → canonicality/cycle → eligibility → caps →
+prospective conflict computation → write.** Preview uses the same order minus lock/replay/token. A
+stale non-canonical source therefore yields `stale_preview` first (version differs), otherwise
+`source_not_canonical`. `source_unavailable` error `details = [unavailable_code, unavailable_reason]`
+(UI shows `details[1]`). `busy` is known-not-committed (`[EM §11.7]`): the dialog offers Retry with the
+**same** idempotency key and never the Check-result flow; only `unavailable`/network/timeout use Check
+result. Tests: competing failures matrix, expired-token replay, stale non-canonical source.
+16.6 **Reader semantics frozen.** One snapshot-global identity projection (P1/P2) is computed over all
+selected listens; artist pages **filter and aggregate afterwards**, so album anchors equal the
+dashboard's. Changed fields are exactly: `SummaryResponse.tracks` (distinct final track keys),
+`RankedEntity` and `ArtistRankedItem` rows for merged groups, `ArtistCredits`, `PublicSong` items; the
+`ArtistSummary` endpoint, `SummaryResponse.artists/plays/minutes`, coverage, countries, heatmaps are
+unchanged (N1 refers to those). History/recent field table (Q1 default): `title` = holder label;
+`image_url` = holder image chain; `artists` = holder bucket credits (§4.3); `album` = raw per-listen
+text (unchanged); `action.merge_source_key` = root key; YouTube Music query = displayed `title` +
+displayed primary artist. Label tie-breaks: label order is by holder, ties by key ascending; a missing
+holder label falls back to root's label, then the key text. Cross-artist merge verified on dashboard,
+artist rankings, credits, history and recent (T-R).
+16.7 **Keyboard access.** Every actionable row — links or not, available or not — contains one named
+focusable **menu opener** (`<button>` "Actions for ‘<title>’", in tab order, visually hidden until focus
+or hover, `aria-haspopup="menu"`, `aria-keyshortcuts="Shift+F10"`). Enter/Space/ArrowDown on it and
+Shift+F10/ContextMenu on the row open the menu; unavailable reasons are keyboard-reachable
+(focusable `aria-disabled` item with description). Escape restores focus to the opener (or, if the row
+unmounted after a merge, the list container). Q8 now asks only whether the opener should be *always
+visible*; default hidden-until-focus. Tests drive real Tab order and touch cancel/scroll, not only
+dispatched shortcuts. `§11.2` text "aria-keyshortcuts on the row" is replaced by this.
+16.8 **Ownership and sequencing.** R5 owns all projection writers/readers (`listening_sync.py`,
+`rebuild.py`, `application/public_history.py`, `application/artist_history.py`, `artwork_resolver.py`,
+`identity_index.py`) and deployment grants/`compose` env for the new host tool. Order: (1) R5 closes
+the reference implementation + vectors and the schema, (2) R5 commits schema-valid stubs + regenerated
+OpenAPI/TS (M1) — R6 builds from hand types + fixtures until then, (3) M2 data layer. Added required
+evidence: commit×sync, commit×rebuild, artist-merge-undo×commit interleavings assert map, rules,
+projection, index and generation agree; savepoint timeout test; upgrade 0010→0011, **image rollback**,
+and downgrade evidence that override audit links survive in the archive (`entity_merge_overrides`
+copied to `entity_merge_overrides_archive`). The roadmap's pending manual check of Phase 2 on md-live is
+a precondition to merging Phase 3 to main, tracked in the roadmap, not here.
+16.9 **Fixture normalization.** Warning objects always include `separation_ids` and `pairs` (empty
+arrays for informational warnings); acknowledgement/warning ids are JSON integers; error `details` stay
+`string[]`; every HTTP fixture is validated against the generated schema in the R5 M1 commit and the
+R6 fixture tests.

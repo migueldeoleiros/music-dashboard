@@ -476,6 +476,95 @@
       "command": "separate g1 g2",
       "expect_exit": 4,
       "expect": "lists op ids; --undo-conflicting undoes them in the same transaction"
+    },
+    {
+      "id": "V16-reused-kid",
+      "note": "kid k1 used under two artist buckets: scoped tier keeps legacy mapping outside the grouped bucket",
+      "kind": "album_cluster_occurrences",
+      "expect": "k1 listens of the unrelated bucket keep Phase 2 key; only grouped-bucket listens use the pooled anchor"
+    },
+    {
+      "id": "V17-two-separated-pair-joiners",
+      "kind": "album_cluster",
+      "atoms": [
+        {
+          "atom": "g1",
+          "plays": 9
+        },
+        {
+          "atom": "name:[\"a\",\"t\"]",
+          "plays": 3
+        },
+        {
+          "atom": "name:[\"b\",\"t\"]",
+          "plays": 2
+        }
+      ],
+      "separations": [
+        [
+          "name:[\"a\",\"t\"]",
+          "name:[\"b\",\"t\"]"
+        ]
+      ],
+      "pinned": [],
+      "expect": {
+        "canonical": {
+          "g1": "g1",
+          "name:[\"a\",\"t\"]": "g1",
+          "name:[\"b\",\"t\"]": "name:[\"b\",\"t\"]"
+        },
+        "note": "second joiner compared with earlier joiner"
+      }
+    },
+    {
+      "id": "V18-pinned-grouped-endpoint",
+      "kind": "song_idless_pool",
+      "artist_map": {
+        "name:x": "R"
+      },
+      "buckets": [
+        {
+          "atom": "name:[\"x\",\"t\"]",
+          "plays": 3
+        }
+      ],
+      "separations": [],
+      "pinned": [
+        "name:[\"\",\"t\",\"R\"]"
+      ],
+      "manual": {
+        "name:[\"\",\"t\",\"R\"]": "T-ROOT"
+      },
+      "expect": {
+        "final": {
+          "name:[\"x\",\"t\"]": "T-ROOT"
+        },
+        "after_artist_undo": {
+          "name:[\"x\",\"t\"]": "name:[\"x\",\"t\"]"
+        },
+        "note": "op dormant while artist merge undone"
+      }
+    },
+    {
+      "id": "V19-one-member-pool",
+      "kind": "song_idless_pool",
+      "artist_map": {
+        "name:x": "R"
+      },
+      "buckets": [
+        {
+          "atom": "name:[\"x\",\"t\"]",
+          "plays": 3
+        }
+      ],
+      "separations": [],
+      "pinned": [],
+      "expect": {
+        "keys": {
+          "name:[\"x\",\"t\"]": "name:[\"\",\"t\",\"R\"]"
+        },
+        "note": "Grouped key even for a pool of one (Phase 2 parity)"
+      }
     }
   ]
 }
