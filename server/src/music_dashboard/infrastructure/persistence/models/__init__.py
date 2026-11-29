@@ -3,11 +3,15 @@ from .base import Base
 from .ingestion import QuarantinedListen, RawListen, RefreshState, SyncRun, SyncState
 from .listening import Listen, ListenArtist
 from .merge import (
+    EntityBucketPrimary,
     EntityEffectiveMap,
     EntityIdentityIndex,
     EntityIdentityWord,
     EntityMergeOp,
+    EntityMergeOverride,
+    EntityRowProjection,
     EntitySearchState,
+    EntitySeparationRule,
 )
 from .metadata import (
     ArtistCountry,
@@ -28,10 +32,14 @@ __all__ = [
     "Base",
     "DataGeneration",
     "EnrichmentQueueItem",
+    "EntityBucketPrimary",
     "EntityEffectiveMap",
     "EntityIdentityIndex",
     "EntityIdentityWord",
     "EntityMergeOp",
+    "EntityMergeOverride",
+    "EntityRowProjection",
+    "EntitySeparationRule",
     "EntitySearchState",
     "EntityGenre",
     "Genre",
