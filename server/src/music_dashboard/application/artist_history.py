@@ -22,6 +22,7 @@ from music_dashboard.config import settings
 from music_dashboard.domain.identity_keys import Grouped, Pair, decode_name_key
 from music_dashboard.infrastructure.persistence import artist_queries as queries
 from music_dashboard.infrastructure.persistence.artwork_resolver import (
+    project_songs,
     resolve_artwork,
     resolve_ranked_artwork,
     resolve_song_artwork,
@@ -29,13 +30,17 @@ from music_dashboard.infrastructure.persistence.artwork_resolver import (
 )
 from music_dashboard.infrastructure.persistence.database import create_db_engine
 from music_dashboard.infrastructure.persistence.identity_map import (
+    MapFlags,
     canon_lookup,
     group_members,
-    has_effective_map,
+    item_chains,
+    map_flags,
     resolve_root,
 )
+from music_dashboard.infrastructure.persistence.item_eligibility import batch as item_actions
 from music_dashboard.infrastructure.persistence.timezones import load_timezones
 from music_dashboard.presentation.api.schemas.history import (
+    ArtistCredit,
     ArtistHeatmap,
     ArtistRankingPage,
     ArtistRecentPage,
@@ -97,6 +102,14 @@ def _limit(value: int) -> None:
 MAX_CREDIT_KEYS = 100
 
 
+def _is_uuid(value: str) -> bool:
+    try:
+        UUID(value)
+    except (ValueError, AttributeError):
+        return False
+    return True
+
+
 def _name_pair(key: str) -> tuple[str, str] | None:
     """Parse `name:[folded artist, folded title]`; None for artist keys or malformed JSON."""
     parsed = decode_name_key(key)
@@ -139,10 +152,11 @@ class ArtistHistory:
     ) -> tuple[dict[str, Any], str, str | None]:
         """(query params, canonical root, resolved_from). With an empty effective map the legacy
         scalar selection is used and the root is the requested key (S10/S11)."""
-        if not has_effective_map(c):
-            return queries.params(key, tz, minutes), key, None
+        flags = map_flags(c)
+        if not flags.artist:
+            return queries.params(key, tz, minutes, flags=flags), key, None
         root = resolve_root(c, key)
-        p = queries.params(root, tz, minutes, members=group_members(c, root))
+        p = queries.params(root, tz, minutes, members=group_members(c, root), flags=flags)
         return p, root, (key if key != root else None)
 
     @staticmethod
@@ -227,8 +241,10 @@ class ArtistHistory:
                 p,
                 artist_key=root,
             )
+            actions = item_actions(c, queries.ITEM_TYPE[dimension], (r["key"] for r in rows))  # type: ignore[arg-type]
             for row in rows:
                 row["image_url"] = covers.get(row["key"])
+                row["action"] = actions[row["key"]]
             next_cursor = None
             if more:
                 state["after"] = (rows[-1]["listens"], rows[-1]["key"])
@@ -314,37 +330,48 @@ class ArtistHistory:
                 next_cursor = cursor_store.issue(state)
             primaries = {r["artists"][0]["key"] for r in rows if r["artists"]}
             grouped = set(canon_lookup(c, primaries)) if p["members"] is not None else set()
-            # Explicit allowlist: private ordering values never cross the DTO boundary.
-            covers = resolve_song_artwork(
-                c,
-                [
-                    song_keys(
-                        recording_mbid=r["recording_mbid"],
-                        release_group_mbid=r["release_group_mbid"],
-                        release_mbid=r["release_mbid"],
-                        artist_name=r["raw_artist"],
-                        track_name=r["raw_track"],
-                        release_name=r["raw_album"],
-                        primary_artist_key=(r["artists"][0]["key"] if r["artists"] else None),
-                        whitespace=p["whitespace"],
-                        grouped_artist=bool(r["artists"] and r["artists"][0]["key"] in grouped),
-                    )
-                    for r in rows
-                ],
-                p,
-            )
+            specs = [
+                song_keys(
+                    recording_mbid=r["recording_mbid"],
+                    release_group_mbid=r["release_group_mbid"],
+                    release_mbid=r["release_mbid"],
+                    artist_name=r["raw_artist"],
+                    track_name=r["raw_track"],
+                    release_name=r["raw_album"],
+                    primary_artist_key=(r["artists"][0]["key"] if r["artists"] else None),
+                    whitespace=p["whitespace"],
+                    grouped_artist=bool(r["artists"] and r["artists"][0]["key"] in grouped),
+                )
+                for r in rows
+            ]
+            # Item stage (16.6): final song key + holder title/credits/image of merged groups.
+            views = project_songs(c, p["flags"] or MapFlags(), specs)
+            covers = resolve_song_artwork(c, [v.keys for v in views], p)
+            actions = item_actions(c, "song", (v.key for v in views))
             return ArtistRecentPage(
                 items=[
                     PublicSong(
-                        title=r["title"], album=r["album"], artists=r["artists"], image_url=url
+                        title=v.title or r["title"],
+                        album=r["album"],
+                        artists=[
+                            ArtistCredit.model_validate(a) for a in (v.credits or r["artists"])
+                        ],
+                        image_url=url,
+                        action=actions[v.key],
                     )
-                    for r, url in zip(rows, covers, strict=True)
+                    for r, v, url in zip(rows, views, covers, strict=True)
                 ],
                 artist_key=root,
                 resolved_from=resolved_from,
                 generation=generation,
                 next_cursor=next_cursor,
             )
+
+    @staticmethod
+    def _name_credits(
+        c: Connection, dimension: str, key: str, flags: MapFlags
+    ) -> list[dict[str, Any]]:
+        return queries.bucket_credits(c, dimension, key, flags)
 
     def credits(self, dimension: str, key: str) -> dict[str, Any]:
         """Reliable credits for a ranked album/track key; empty unless all listens agree.
@@ -374,20 +401,26 @@ class ArtistHistory:
                     raise HTTPException(400, "Invalid key") from None
         if mbids or names:
             with self._snapshot() as (c, _, _reference):
-                mapped = has_effective_map(c)  # S16: canonical credits BEFORE resolve_credits
-                for key, mbid in mbids.items():
-                    sets = queries.credit_sets(c, dimension, mbid, canon=mapped)
-                    out[key] = queries.resolve_credits(sets)
-                for key, parsed in names.items():
-                    if isinstance(parsed, Grouped):
-                        members = group_members(c, parsed.canonical_key)
-                        if mapped and resolve_root(c, parsed.canonical_key) == parsed.canonical_key:
-                            sets = queries.grouped_credit_sets(c, dimension, parsed, members)
-                        else:
-                            sets = []
-                    else:
-                        sets = queries.name_credit_sets(
-                            c, dimension, parsed.artist, parsed.title, canon=mapped
+                flags = map_flags(c)  # S16: canonical credits BEFORE resolve_credits
+                etype = queries.ITEM_TYPE[dimension]
+                ruled = flags.song if dimension == "tracks" else flags.album
+                # Any member row key answers with the credits of its group's display holder
+                # (8.6, 4.3); the bucket of that holder alone, never a union.
+                holders = item_chains(c, etype, [*mbids.values(), *names]) if ruled else {}
+                cache: dict[str, list[dict[str, Any]]] = {}
+                for key in [*mbids, *names]:
+                    target = (
+                        holders[mbids.get(key, key)][0]
+                        if mbids.get(key, key) in holders
+                        else mbids.get(key, key)
+                    )
+                    if target not in cache:
+                        cache[target] = (
+                            queries.resolve_credits(
+                                queries.credit_sets(c, dimension, target, canon=flags.artist)
+                            )
+                            if _is_uuid(target)
+                            else self._name_credits(c, dimension, target, flags)
                         )
-                    out[key] = queries.resolve_credits(sets)
+                    out[key] = cache[target]
         return {"credits": {key: out[key] for key in dict.fromkeys(keys)}}

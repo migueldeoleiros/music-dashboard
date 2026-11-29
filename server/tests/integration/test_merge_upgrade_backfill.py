@@ -21,7 +21,9 @@ def test_upgraded_volume_interrupted_backfill_with_concurrent_writes(fresh_db, a
             add_listen(c, f"Artist {i % 15}", album=f"Album {i % 7}")
     command.upgrade(cfg, "head")
     with fresh_db.connect() as c:
-        assert not c.execute(text("SELECT index_ready FROM entity_search_state")).scalar_one()
+        assert not c.execute(
+            text("SELECT index_ready FROM entity_search_state WHERE entity_type='artist'")
+        ).scalar_one()
         assert c.execute(text("SELECT count(*) FROM entity_effective_map")).scalar_one() == 0
     assert (
         tool.main(["backfill-index", "--batch-size", "4", "--max-batches", "2"], engine=fresh_db)
@@ -33,7 +35,9 @@ def test_upgraded_volume_interrupted_backfill_with_concurrent_writes(fresh_db, a
         identity_index.add(c, "SELECT unnest(CAST(:ids AS bigint[]))", {"ids": ids})
     assert tool.main(["backfill-index", "--batch-size", "5"], engine=fresh_db) == 0
     with fresh_db.begin() as c:
-        assert c.execute(text("SELECT index_ready FROM entity_search_state")).scalar_one()
+        assert c.execute(
+            text("SELECT index_ready FROM entity_search_state WHERE entity_type='artist'")
+        ).scalar_one()
         assert sum(identity_index.verify(c).values()) == 0
     assert tool.main(["verify"], engine=fresh_db) == 0
 
@@ -63,6 +67,7 @@ def test_downgrade_preserves_ops_in_archive_and_fails_closed_on_existing_archive
 ):
     cfg = alembic_cfg(admin_url)
     command.upgrade(cfg, "head")
+    command.downgrade(cfg, "0010")  # 0011 has its own downgrade tests
     with fresh_db.begin() as c:
         c.execute(
             text(
