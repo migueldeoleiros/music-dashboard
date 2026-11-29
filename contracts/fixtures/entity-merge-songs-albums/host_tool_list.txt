@@ -1,0 +1,6 @@
+$ docker compose run --rm worker python -m music_dashboard.presentation.entity_merge_tool list --type album
+op_id  type   kind        status  source -> target (or atom_lo | atom_hi)                       via     created_at            undone_at  flags
+5      album  separation  active  a1b2c3d4-0000-4a11-8a01-000000000001 | b2c3d4e5-0000-4b22-9b02-000000000002  host  2026-11-29T11:02:10Z  -          -
+22     album  merge       active  a1b2c3d4-0000-4a11-8a01-000000000001 -> b2c3d4e5-0000-4b22-9b02-000000000002  editor 2026-11-29T11:20:41Z  -          overrides=5
+23     album  merge       active  name:["daft punk","homework"] -> 9d7f3c20-1b4a-4e6d-8a52-6c3b7e1f0a11         editor 2026-11-29T11:31:00Z  -          dormant
+4 operation(s), 1 dormant

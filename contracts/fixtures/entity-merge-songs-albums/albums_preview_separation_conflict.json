@@ -1,0 +1,95 @@
+{
+  "note": "override_required: token pins sp=[5]; commit must send override_separation_ids=[5]; dialog gates Merge on an unchecked acknowledgement checkbox",
+  "status": 200,
+  "headers": {
+    "Cache-Control": "no-store"
+  },
+  "body": {
+    "source": {
+      "key": "a1b2c3d4-0000-4a11-8a01-000000000001",
+      "label": "Alive 2007",
+      "kind": "mbid",
+      "mbid": "a1b2c3d4-0000-4a11-8a01-000000000001",
+      "listens": 52,
+      "alternate_labels": [],
+      "artists": [
+        "Daft Punk"
+      ],
+      "album": null,
+      "first_year": 2007,
+      "last_year": 2024,
+      "track_count": 10,
+      "duration_ms": null,
+      "group_size": 1,
+      "image_url": null,
+      "members": [],
+      "image_source": "none",
+      "is_canonical": true
+    },
+    "target": {
+      "key": "b2c3d4e5-0000-4b22-9b02-000000000002",
+      "label": "Alive 2007",
+      "kind": "mbid",
+      "mbid": "b2c3d4e5-0000-4b22-9b02-000000000002",
+      "listens": 31,
+      "alternate_labels": [],
+      "artists": [
+        "Daft Punk"
+      ],
+      "album": null,
+      "first_year": 2007,
+      "last_year": 2024,
+      "track_count": 10,
+      "duration_ms": null,
+      "group_size": 1,
+      "image_url": null,
+      "members": [],
+      "image_source": "none",
+      "is_canonical": true
+    },
+    "direction": "source_into_target",
+    "mapping_version": "9",
+    "impact": {
+      "listens_source": 52,
+      "listens_target": 31,
+      "group_size_after": 2
+    },
+    "warnings": [
+      {
+        "code": "separation_conflict",
+        "message": "The host separated these two albums. Merging overrides that separation.",
+        "severity": "override_required",
+        "separation_ids": [
+          5
+        ],
+        "pairs": [
+          {
+            "separation_id": 5,
+            "a": {
+              "atom": "a1b2c3d4-0000-4a11-8a01-000000000001",
+              "label": "Alive 2007",
+              "artists": [
+                "Daft Punk"
+              ],
+              "year": 2007
+            },
+            "b": {
+              "atom": "b2c3d4e5-0000-4b22-9b02-000000000002",
+              "label": "Alive 2007",
+              "artists": [
+                "Daft Punk"
+              ],
+              "year": 2007
+            }
+          }
+        ]
+      }
+    ],
+    "preview_token": "eyJ2IjoyLCJlIjoiYWxidW0iInMiOiIiLCJ0IjoiIiwibXYiOiI3Iiwic3AiOltdLCJleHAiOjE3NjQ0NDQwMDB9.Zml4dHVyZS1ub3QtYS1yZWFsLW1hYw",
+    "expires_in": 600,
+    "display_defaults": {
+      "name_from": "target",
+      "image_from": "target"
+    }
+  }
+}

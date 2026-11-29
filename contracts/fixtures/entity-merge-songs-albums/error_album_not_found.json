@@ -1,0 +1,11 @@
+{
+  "status": 404,
+  "headers": {
+    "Cache-Control": "no-store"
+  },
+  "body": {
+    "code": "album_not_found",
+    "message": "Album not found",
+    "details": []
+  }
+}

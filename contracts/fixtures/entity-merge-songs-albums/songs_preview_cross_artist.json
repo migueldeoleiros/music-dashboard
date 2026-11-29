@@ -1,0 +1,74 @@
+{
+  "note": "cross-artist merge allowed with an info warning (Q7)",
+  "status": 200,
+  "headers": {
+    "Cache-Control": "no-store"
+  },
+  "body": {
+    "source": {
+      "key": "name:[\"daft punk feat. pharrell williams\",\"get lucky\"]",
+      "label": "get lucky",
+      "kind": "name",
+      "mbid": null,
+      "listens": 4,
+      "alternate_labels": [],
+      "artists": [
+        "daft punk feat. pharrell williams"
+      ],
+      "album": null,
+      "first_year": 2023,
+      "last_year": 2024,
+      "track_count": null,
+      "duration_ms": null,
+      "group_size": 1,
+      "image_url": null,
+      "members": [],
+      "image_source": "none",
+      "is_canonical": true
+    },
+    "target": {
+      "key": "f2a3b4c5-0000-4e55-8e05-000000000005",
+      "label": "Get Lucky",
+      "kind": "mbid",
+      "mbid": "f2a3b4c5-0000-4e55-8e05-000000000005",
+      "listens": 88,
+      "alternate_labels": [],
+      "artists": [
+        "Daft Punk",
+        "Pharrell Williams"
+      ],
+      "album": "Random Access Memories",
+      "first_year": 2019,
+      "last_year": 2026,
+      "track_count": null,
+      "duration_ms": 369000,
+      "group_size": 1,
+      "image_url": "/artwork/3f2a9c1e5b7d4e60a1b2c3d4e5f60718.webp",
+      "members": [],
+      "image_source": "own",
+      "is_canonical": true
+    },
+    "direction": "source_into_target",
+    "mapping_version": "7",
+    "impact": {
+      "listens_source": 4,
+      "listens_target": 88,
+      "group_size_after": 2
+    },
+    "warnings": [
+      {
+        "code": "different_artist",
+        "message": "The artists differ: ‘daft punk feat. pharrell williams’ and ‘Daft Punk, Pharrell Williams’.",
+        "severity": "info",
+        "separation_ids": [],
+        "pairs": []
+      }
+    ],
+    "preview_token": "eyJ2IjoyLCJlIjoic29uZyIsInMiOiIiLCJ0IjoiIiwibXYiOiI3Iiwic3AiOltdLCJleHAiOjE3NjQ0NDQwMDB9.Zml4dHVyZS1ub3QtYS1yZWFsLW1hYw",
+    "expires_in": 600,
+    "display_defaults": {
+      "name_from": "target",
+      "image_from": "target"
+    }
+  }
+}

@@ -1,0 +1,112 @@
+{
+  "note": "album rows: key = anchor id of the automatic cluster (pin rule §5.2); Pair/Grouped id-less keys",
+  "status": 200,
+  "headers": {
+    "Cache-Control": "no-store"
+  },
+  "body": {
+    "range": {
+      "from": "2026-01-01",
+      "to": "2026-11-29",
+      "tz": "UTC"
+    },
+    "coverage": {
+      "artists": {
+        "total_listens": 100,
+        "included_listens": 96,
+        "excluded_listens": 4
+      },
+      "albums": {
+        "total_listens": 100,
+        "included_listens": 96,
+        "excluded_listens": 4
+      },
+      "tracks": {
+        "total_listens": 100,
+        "included_listens": 96,
+        "excluded_listens": 4
+      },
+      "genres": {
+        "total_listens": 100,
+        "included_listens": 96,
+        "excluded_listens": 4
+      },
+      "countries": {
+        "total_listens": 100,
+        "included_listens": 96,
+        "excluded_listens": 4
+      },
+      "listens": {
+        "total_listens": 100,
+        "included_listens": 96,
+        "excluded_listens": 4
+      }
+    },
+    "last_updated": "2026-11-29T10:00:00Z",
+    "generation": 421,
+    "fixture": false,
+    "dimension": "albums",
+    "items": [
+      {
+        "key": "9d7f3c20-1b4a-4e6d-8a52-6c3b7e1f0a11",
+        "label": "Discovery",
+        "mbid": "9d7f3c20-1b4a-4e6d-8a52-6c3b7e1f0a11",
+        "metadata_state": "resolved",
+        "listens": 840,
+        "share": 0.84,
+        "image_url": "/artwork/3f2a9c1e5b7d4e60a1b2c3d4e5f60718.webp",
+        "action": {
+          "entity_type": "album",
+          "merge_source_key": "9d7f3c20-1b4a-4e6d-8a52-6c3b7e1f0a11",
+          "unavailable_code": null,
+          "unavailable_reason": null
+        }
+      },
+      {
+        "key": "name:[\"daft punk\",\"homework\"]",
+        "label": "Homework",
+        "mbid": null,
+        "metadata_state": "unmapped",
+        "listens": 20,
+        "share": 0.02,
+        "image_url": null,
+        "action": {
+          "entity_type": "album",
+          "merge_source_key": "name:[\"daft punk\",\"homework\"]",
+          "unavailable_code": null,
+          "unavailable_reason": null
+        }
+      },
+      {
+        "key": "name:[\"\",\"alive 2007\",\"056e4f3e-d505-4dad-8ec1-d04f521cbb56\"]",
+        "label": "Alive 2007",
+        "mbid": null,
+        "metadata_state": "unmapped",
+        "listens": 8,
+        "share": 0.008,
+        "image_url": null,
+        "action": {
+          "entity_type": "album",
+          "merge_source_key": "name:[\"\",\"alive 2007\",\"056e4f3e-d505-4dad-8ec1-d04f521cbb56\"]",
+          "unavailable_code": null,
+          "unavailable_reason": null
+        }
+      },
+      {
+        "key": "name:[\"daft punk\",\"\"]",
+        "label": "[Missing album]",
+        "mbid": null,
+        "metadata_state": "missing",
+        "listens": 3,
+        "share": 0.003,
+        "image_url": null,
+        "action": {
+          "entity_type": "album",
+          "merge_source_key": null,
+          "unavailable_code": "missing_title",
+          "unavailable_reason": "This item has no title, so it has no stable identity to merge."
+        }
+      }
+    ]
+  }
+}

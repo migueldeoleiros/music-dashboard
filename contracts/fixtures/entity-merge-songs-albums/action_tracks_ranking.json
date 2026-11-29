@@ -1,0 +1,157 @@
+{
+  "note": "GET /api/statistics/rankings/tracks: every eligibility variant of §3.3 (id key, Pair, Grouped, missing_title, ambiguous_artist, missing_artist, check_unavailable). artists/genres rows carry action:null",
+  "status": 200,
+  "headers": {
+    "Cache-Control": "no-store"
+  },
+  "body": {
+    "range": {
+      "from": "2026-01-01",
+      "to": "2026-11-29",
+      "tz": "UTC"
+    },
+    "coverage": {
+      "artists": {
+        "total_listens": 100,
+        "included_listens": 96,
+        "excluded_listens": 4
+      },
+      "albums": {
+        "total_listens": 100,
+        "included_listens": 96,
+        "excluded_listens": 4
+      },
+      "tracks": {
+        "total_listens": 100,
+        "included_listens": 96,
+        "excluded_listens": 4
+      },
+      "genres": {
+        "total_listens": 100,
+        "included_listens": 96,
+        "excluded_listens": 4
+      },
+      "countries": {
+        "total_listens": 100,
+        "included_listens": 96,
+        "excluded_listens": 4
+      },
+      "listens": {
+        "total_listens": 100,
+        "included_listens": 96,
+        "excluded_listens": 4
+      }
+    },
+    "last_updated": "2026-11-29T10:00:00Z",
+    "generation": 421,
+    "fixture": false,
+    "dimension": "tracks",
+    "items": [
+      {
+        "key": "0b4bf6ef-3d6c-4b8a-9d01-5a8a3b1d6f10",
+        "label": "One More Time",
+        "mbid": "0b4bf6ef-3d6c-4b8a-9d01-5a8a3b1d6f10",
+        "metadata_state": "resolved",
+        "listens": 310,
+        "share": 0.31,
+        "image_url": "/artwork/3f2a9c1e5b7d4e60a1b2c3d4e5f60718.webp",
+        "action": {
+          "entity_type": "song",
+          "merge_source_key": "0b4bf6ef-3d6c-4b8a-9d01-5a8a3b1d6f10",
+          "unavailable_code": null,
+          "unavailable_reason": null
+        }
+      },
+      {
+        "key": "name:[\"daft punk\",\"one more time\"]",
+        "label": "One More Time",
+        "mbid": null,
+        "metadata_state": "unmapped",
+        "listens": 12,
+        "share": 0.012,
+        "image_url": null,
+        "action": {
+          "entity_type": "song",
+          "merge_source_key": "name:[\"daft punk\",\"one more time\"]",
+          "unavailable_code": null,
+          "unavailable_reason": null
+        }
+      },
+      {
+        "key": "name:[\"\",\"one more time\",\"056e4f3e-d505-4dad-8ec1-d04f521cbb56\"]",
+        "label": "One More Time",
+        "mbid": null,
+        "metadata_state": "unmapped",
+        "listens": 9,
+        "share": 0.009,
+        "image_url": null,
+        "action": {
+          "entity_type": "song",
+          "merge_source_key": "name:[\"\",\"one more time\",\"056e4f3e-d505-4dad-8ec1-d04f521cbb56\"]",
+          "unavailable_code": null,
+          "unavailable_reason": null
+        }
+      },
+      {
+        "key": "name:[\"daft punk\",\"\"]",
+        "label": "[Missing title]",
+        "mbid": null,
+        "metadata_state": "missing",
+        "listens": 5,
+        "share": 0.005,
+        "image_url": null,
+        "action": {
+          "entity_type": "song",
+          "merge_source_key": null,
+          "unavailable_code": "missing_title",
+          "unavailable_reason": "This item has no title, so it has no stable identity to merge."
+        }
+      },
+      {
+        "key": "name:[\"x\",\"intro\"]",
+        "label": "Intro",
+        "mbid": null,
+        "metadata_state": "unmapped",
+        "listens": 4,
+        "share": 0.004,
+        "image_url": null,
+        "action": {
+          "entity_type": "song",
+          "merge_source_key": null,
+          "unavailable_code": "ambiguous_artist",
+          "unavailable_reason": "Plays under this title are credited to more than one artist identity, so merging could affect unrelated plays."
+        }
+      },
+      {
+        "key": "name:[\"\",\"blue\"]",
+        "label": "Blue",
+        "mbid": null,
+        "metadata_state": "unmapped",
+        "listens": 3,
+        "share": 0.003,
+        "image_url": null,
+        "action": {
+          "entity_type": "song",
+          "merge_source_key": null,
+          "unavailable_code": "missing_artist",
+          "unavailable_reason": "This item has no artist name, so it cannot be identified safely."
+        }
+      },
+      {
+        "key": "c3d4e5f6-0000-4c33-8c03-000000000003",
+        "label": "Aerodynamic",
+        "mbid": "c3d4e5f6-0000-4c33-8c03-000000000003",
+        "metadata_state": "resolved",
+        "listens": 2,
+        "share": 0.002,
+        "image_url": null,
+        "action": {
+          "entity_type": "song",
+          "merge_source_key": null,
+          "unavailable_code": "check_unavailable",
+          "unavailable_reason": "Merge availability could not be checked right now."
+        }
+      }
+    ]
+  }
+}

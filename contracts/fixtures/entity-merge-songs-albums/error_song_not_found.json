@@ -1,0 +1,11 @@
+{
+  "status": 404,
+  "headers": {
+    "Cache-Control": "no-store"
+  },
+  "body": {
+    "code": "song_not_found",
+    "message": "Song not found",
+    "details": []
+  }
+}

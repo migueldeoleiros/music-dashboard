@@ -1,0 +1,13 @@
+{
+  "status": 200,
+  "headers": {
+    "Cache-Control": "no-store"
+  },
+  "body": {
+    "items": [],
+    "truncated": false,
+    "search_mode": "fuzzy",
+    "scope": "artist",
+    "mapping_version": "7"
+  }
+}

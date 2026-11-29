@@ -1,0 +1,87 @@
+{
+  "status": 200,
+  "headers": {
+    "Cache-Control": "no-store"
+  },
+  "body": {
+    "source": {
+      "key": "b2c3d4e5-0000-4b22-9b02-000000000002",
+      "label": "Alive 2007",
+      "kind": "mbid",
+      "mbid": "b2c3d4e5-0000-4b22-9b02-000000000002",
+      "listens": 31,
+      "alternate_labels": [],
+      "artists": [
+        "Daft Punk"
+      ],
+      "album": null,
+      "first_year": 2007,
+      "last_year": 2024,
+      "track_count": 10,
+      "duration_ms": null,
+      "group_size": 1,
+      "image_url": null,
+      "members": [],
+      "image_source": "none",
+      "is_canonical": true
+    },
+    "target": {
+      "key": "9d7f3c20-1b4a-4e6d-8a52-6c3b7e1f0a11",
+      "label": "Discovery",
+      "kind": "mbid",
+      "mbid": "9d7f3c20-1b4a-4e6d-8a52-6c3b7e1f0a11",
+      "listens": 840,
+      "alternate_labels": [],
+      "artists": [
+        "Daft Punk"
+      ],
+      "album": null,
+      "first_year": 2001,
+      "last_year": 2026,
+      "track_count": 14,
+      "duration_ms": null,
+      "group_size": 2,
+      "image_url": "/artwork/3f2a9c1e5b7d4e60a1b2c3d4e5f60718.webp",
+      "members": [
+        {
+          "key": "9d7f3c20-1b4a-4e6d-8a52-6c3b7e1f0a11",
+          "label": "Discovery",
+          "artists": [
+            "Daft Punk"
+          ]
+        },
+        {
+          "key": "d0e1f2a3-0000-4a77-8a07-000000000007",
+          "label": "Discovery",
+          "artists": [
+            "Daft Punk"
+          ]
+        }
+      ],
+      "image_source": "own",
+      "is_canonical": true
+    },
+    "direction": "source_into_target",
+    "mapping_version": "7",
+    "impact": {
+      "listens_source": 31,
+      "listens_target": 840,
+      "group_size_after": 3
+    },
+    "warnings": [
+      {
+        "code": "different_title",
+        "message": "The titles differ: ‘Alive 2007’ and ‘Discovery’.",
+        "severity": "info",
+        "separation_ids": [],
+        "pairs": []
+      }
+    ],
+    "preview_token": "eyJ2IjoyLCJlIjoic29uZyIsInMiOiIiLCJ0IjoiIiwibXYiOiI3Iiwic3AiOltdLCJleHAiOjE3NjQ0NDQwMDB9.Zml4dHVyZS1ub3QtYS1yZWFsLW1hYw",
+    "expires_in": 600,
+    "display_defaults": {
+      "name_from": "target",
+      "image_from": "target"
+    }
+  }
+}

@@ -1,0 +1,12 @@
+{
+  "note": "override_separation_ids differs from the token's sp (client bug, not retryable)",
+  "status": 400,
+  "headers": {
+    "Cache-Control": "no-store"
+  },
+  "body": {
+    "code": "invalid_request",
+    "message": "Invalid request",
+    "details": []
+  }
+}

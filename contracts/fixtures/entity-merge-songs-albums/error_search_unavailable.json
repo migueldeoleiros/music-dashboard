@@ -1,0 +1,12 @@
+{
+  "note": "index not ready for this entity type only",
+  "status": 503,
+  "headers": {
+    "Cache-Control": "no-store"
+  },
+  "body": {
+    "code": "search_unavailable",
+    "message": "Song search is not ready",
+    "details": []
+  }
+}

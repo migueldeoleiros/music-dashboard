@@ -1,0 +1,481 @@
+{
+  "note": "Shared test vectors for the reference implementation (§5.5). Atoms/keys are symbolic; plays desc, atom asc ordering applies; clusters list candidate atoms of ONE automatic cluster.",
+  "vectors": [
+    {
+      "id": "V1-legacy-parity",
+      "note": "S empty, P empty: legacy rule (most plays, ties smallest id)",
+      "kind": "album_cluster",
+      "atoms": [
+        {
+          "atom": "g1",
+          "plays": 10
+        },
+        {
+          "atom": "g2",
+          "plays": 10
+        },
+        {
+          "atom": "g3",
+          "plays": 4
+        }
+      ],
+      "separations": [],
+      "pinned": [],
+      "expect": {
+        "canonical": {
+          "g1": "g1",
+          "g2": "g1",
+          "g3": "g1"
+        }
+      }
+    },
+    {
+      "id": "V2-separation-veto",
+      "kind": "album_cluster",
+      "atoms": [
+        {
+          "atom": "g1",
+          "plays": 10
+        },
+        {
+          "atom": "g2",
+          "plays": 8
+        },
+        {
+          "atom": "g3",
+          "plays": 4
+        }
+      ],
+      "separations": [
+        [
+          "g1",
+          "g2"
+        ]
+      ],
+      "pinned": [],
+      "expect": {
+        "canonical": {
+          "g1": "g1",
+          "g2": "g2",
+          "g3": "g1"
+        },
+        "note": "g2 single; g3 joins anchor g1"
+      }
+    },
+    {
+      "id": "V3-bridge-blocked",
+      "note": "bridge atom g3 outplays and clusters with both; separated g1,g2 never share a component (check against ALL members)",
+      "kind": "album_cluster",
+      "atoms": [
+        {
+          "atom": "g3",
+          "plays": 50
+        },
+        {
+          "atom": "g1",
+          "plays": 10
+        },
+        {
+          "atom": "g2",
+          "plays": 8
+        }
+      ],
+      "separations": [
+        [
+          "g1",
+          "g2"
+        ]
+      ],
+      "pinned": [],
+      "expect": {
+        "canonical": {
+          "g3": "g3",
+          "g1": "g3",
+          "g2": "g2"
+        }
+      }
+    },
+    {
+      "id": "V4-bridge-order-independent-of-input-order",
+      "kind": "album_cluster",
+      "atoms": [
+        {
+          "atom": "g2",
+          "plays": 8
+        },
+        {
+          "atom": "g1",
+          "plays": 10
+        },
+        {
+          "atom": "g3",
+          "plays": 50
+        }
+      ],
+      "separations": [
+        [
+          "g1",
+          "g2"
+        ]
+      ],
+      "pinned": [],
+      "expect": {
+        "canonical": {
+          "g3": "g3",
+          "g1": "g3",
+          "g2": "g2"
+        }
+      }
+    },
+    {
+      "id": "V5-pin-rule",
+      "note": "pinned g1 stays canonical though g4 now out-plays it",
+      "kind": "album_cluster",
+      "atoms": [
+        {
+          "atom": "g1",
+          "plays": 10
+        },
+        {
+          "atom": "g4",
+          "plays": 99
+        }
+      ],
+      "separations": [],
+      "pinned": [
+        "g1"
+      ],
+      "expect": {
+        "canonical": {
+          "g1": "g1",
+          "g4": "g1"
+        }
+      }
+    },
+    {
+      "id": "V6-two-pinned",
+      "note": "two pinned atoms are never auto-joined",
+      "kind": "album_cluster",
+      "atoms": [
+        {
+          "atom": "g1",
+          "plays": 10
+        },
+        {
+          "atom": "g2",
+          "plays": 9
+        },
+        {
+          "atom": "g5",
+          "plays": 1
+        }
+      ],
+      "separations": [],
+      "pinned": [
+        "g1",
+        "g2"
+      ],
+      "expect": {
+        "canonical": {
+          "g1": "g1",
+          "g2": "g2",
+          "g5": "g1"
+        }
+      }
+    },
+    {
+      "id": "V7-artist-induced-pool",
+      "note": "artist merge name:x -> R pools id-less song buckets into a Grouped key",
+      "kind": "song_idless_pool",
+      "artist_map": {
+        "name:x": "R"
+      },
+      "buckets": [
+        {
+          "atom": "name:[\"x\",\"t\"]",
+          "plays": 3
+        },
+        {
+          "atom": "name:[\"r\",\"t\"]",
+          "plays": 5
+        }
+      ],
+      "separations": [],
+      "pinned": [],
+      "expect": {
+        "keys": {
+          "name:[\"x\",\"t\"]": "name:[\"\",\"t\",\"R\"]",
+          "name:[\"r\",\"t\"]": "name:[\"\",\"t\",\"R\"]"
+        }
+      }
+    },
+    {
+      "id": "V8-artist-induced-veto",
+      "note": "separation vetoes the automatic-derived pooling: both keep legacy Pair keys",
+      "kind": "song_idless_pool",
+      "artist_map": {
+        "name:x": "R"
+      },
+      "buckets": [
+        {
+          "atom": "name:[\"x\",\"t\"]",
+          "plays": 3
+        },
+        {
+          "atom": "name:[\"r\",\"t\"]",
+          "plays": 5
+        }
+      ],
+      "separations": [
+        [
+          "name:[\"r\",\"t\"]",
+          "name:[\"x\",\"t\"]"
+        ]
+      ],
+      "pinned": [],
+      "expect": {
+        "keys": {
+          "name:[\"x\",\"t\"]": "name:[\"x\",\"t\"]",
+          "name:[\"r\",\"t\"]": "name:[\"r\",\"t\"]"
+        }
+      }
+    },
+    {
+      "id": "V9-manual-pair-survives-artist-merge",
+      "note": "manual op on Pair atom (pinned) is not pooled by a later artist merge; it keeps its Pair key and M applies",
+      "kind": "song_idless_pool",
+      "artist_map": {
+        "name:x": "R",
+        "name:r2": "R"
+      },
+      "buckets": [
+        {
+          "atom": "name:[\"x\",\"t\"]",
+          "plays": 3
+        },
+        {
+          "atom": "name:[\"r\",\"t\"]",
+          "plays": 5
+        },
+        {
+          "atom": "name:[\"r2\",\"t\"]",
+          "plays": 2
+        }
+      ],
+      "separations": [],
+      "pinned": [
+        "name:[\"x\",\"t\"]"
+      ],
+      "manual": {
+        "name:[\"x\",\"t\"]": "T-ROOT"
+      },
+      "expect": {
+        "final": {
+          "name:[\"x\",\"t\"]": "T-ROOT",
+          "name:[\"r\",\"t\"]": "name:[\"\",\"t\",\"R\"]",
+          "name:[\"r2\",\"t\"]": "name:[\"\",\"t\",\"R\"]"
+        }
+      }
+    },
+    {
+      "id": "V10-chain-and-undo",
+      "kind": "manual_graph",
+      "ops": [
+        {
+          "op": 1,
+          "source": "A",
+          "target": "B"
+        },
+        {
+          "op": 2,
+          "source": "B",
+          "target": "C"
+        }
+      ],
+      "expect_after_ops": {
+        "root": {
+          "A": "C",
+          "B": "C",
+          "C": "C"
+        }
+      },
+      "undo": [
+        1
+      ],
+      "expect_after_undo": {
+        "root": {
+          "A": "A",
+          "B": "C",
+          "C": "C"
+        }
+      }
+    },
+    {
+      "id": "V11-cycle",
+      "kind": "manual_graph",
+      "ops": [
+        {
+          "op": 1,
+          "source": "A",
+          "target": "B"
+        }
+      ],
+      "attempt": {
+        "source": "B",
+        "target": "A"
+      },
+      "expect_error": "cycle"
+    },
+    {
+      "id": "V12-override-and-undo",
+      "note": "override needs ack of ALL violated separations; undo restores separation (rows split again, separation untouched)",
+      "kind": "manual_graph",
+      "atoms_of_row": {
+        "K1": [
+          "g1"
+        ],
+        "K2": [
+          "g2"
+        ]
+      },
+      "separations": [
+        {
+          "id": 5,
+          "pair": [
+            "g1",
+            "g2"
+          ]
+        }
+      ],
+      "attempt": {
+        "source": "K1",
+        "target": "K2",
+        "override_ids": []
+      },
+      "expect_error": "separation_conflict",
+      "expect_error_details": [
+        "5"
+      ],
+      "ops": [
+        {
+          "op": 1,
+          "source": "K1",
+          "target": "K2",
+          "override_ids": [
+            5
+          ]
+        }
+      ],
+      "expect_after_ops": {
+        "root": {
+          "K1": "K2",
+          "K2": "K2"
+        }
+      },
+      "undo": [
+        1
+      ],
+      "expect_after_undo": {
+        "root": {
+          "K1": "K1",
+          "K2": "K2"
+        },
+        "separations_active": [
+          5
+        ]
+      }
+    },
+    {
+      "id": "V13-I-OVR-after-undo",
+      "note": "op2 acks sep 5 again even though op1 already did; undoing op1 cannot invalidate op2",
+      "kind": "manual_graph",
+      "atoms_of_row": {
+        "K1": [
+          "g1"
+        ],
+        "K2": [
+          "g2"
+        ],
+        "K3": [
+          "g3"
+        ]
+      },
+      "separations": [
+        {
+          "id": 5,
+          "pair": [
+            "g1",
+            "g2"
+          ]
+        }
+      ],
+      "ops": [
+        {
+          "op": 1,
+          "source": "K1",
+          "target": "K3",
+          "override_ids": []
+        },
+        {
+          "op": 2,
+          "source": "K2",
+          "target": "K3",
+          "override_ids": [
+            5
+          ]
+        }
+      ],
+      "expect_after_ops": {
+        "root": {
+          "K1": "K3",
+          "K2": "K3",
+          "K3": "K3"
+        }
+      },
+      "undo": [
+        1
+      ],
+      "expect_after_undo": {
+        "root": {
+          "K1": "K1",
+          "K2": "K3",
+          "K3": "K3"
+        }
+      }
+    },
+    {
+      "id": "V14-display-holders",
+      "note": "EM §12.3/12.5.8 on song rows: A->B(name from source), B->C(default): holder follows target group's current holder",
+      "kind": "manual_graph",
+      "ops": [
+        {
+          "op": 1,
+          "source": "A",
+          "target": "B",
+          "name_from": "source"
+        },
+        {
+          "op": 2,
+          "source": "B",
+          "target": "C"
+        }
+      ],
+      "expect_after_ops": {
+        "root": {
+          "A": "C",
+          "B": "C",
+          "C": "C"
+        },
+        "display_name_key": "C"
+      }
+    },
+    {
+      "id": "V15-create-separation-over-group",
+      "kind": "host",
+      "state": "merge K1->K2 active, atoms g1/g2",
+      "command": "separate g1 g2",
+      "expect_exit": 4,
+      "expect": "lists op ids; --undo-conflicting undoes them in the same transaction"
+    }
+  ]
+}

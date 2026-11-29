@@ -1,0 +1,13 @@
+$ ... entity_merge_tool separate --type album a1b2c3d4-0000-4a11-8a01-000000000001 b2c3d4e5-0000-4b22-9b02-000000000002 --reason "different releases"
+Refusing: both atoms are already in one active manual group.
+  op 22 (album merge a1b2c3d4-... -> b2c3d4e5-...)
+Re-run with --undo-conflicting to undo these operations in the same transaction.
+exit status 4
+
+$ ... entity_merge_tool separate --type album a1b2c3d4-... b2c3d4e5-... --reason "different releases" --undo-conflicting
+Undid op 22. Created separation op 24 (album, active). identity_generation 10 -> 11.
+exit status 0
+
+$ ... entity_merge_tool undo 24 --reason "mistake"
+Undone op 24 (separation). Rules rebuilt. identity_generation 11 -> 12.
+exit status 0   (3 if already undone)

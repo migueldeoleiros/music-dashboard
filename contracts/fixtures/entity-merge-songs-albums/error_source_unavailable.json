@@ -1,0 +1,14 @@
+{
+  "note": "details[0] = unavailable_code; client shows the server reason text from the catalog/preview",
+  "status": 409,
+  "headers": {
+    "Cache-Control": "no-store"
+  },
+  "body": {
+    "code": "source_unavailable",
+    "message": "This item cannot be merged safely",
+    "details": [
+      "ambiguous_artist"
+    ]
+  }
+}

@@ -1,0 +1,23 @@
+{
+  "status": 200,
+  "headers": {
+    "Cache-Control": "no-store"
+  },
+  "body": {
+    "operation_id": 22,
+    "source_key": "a1b2c3d4-0000-4a11-8a01-000000000001",
+    "target_key": "b2c3d4e5-0000-4b22-9b02-000000000002",
+    "canonical_key": "b2c3d4e5-0000-4b22-9b02-000000000002",
+    "mapping_version": "10",
+    "replayed": true,
+    "status": "active",
+    "display_name_from": "source",
+    "display_image_from": "target",
+    "display_name_key": "a1b2c3d4-0000-4a11-8a01-000000000001",
+    "display_image_key": "b2c3d4e5-0000-4b22-9b02-000000000002",
+    "entity_type": "album",
+    "overridden_separation_ids": [
+      5
+    ]
+  }
+}

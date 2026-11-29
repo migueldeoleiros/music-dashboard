@@ -1,0 +1,14 @@
+{
+  "note": "details = separation ids still required; client re-previews (warning shown), checkbox reset",
+  "status": 409,
+  "headers": {
+    "Cache-Control": "no-store"
+  },
+  "body": {
+    "code": "separation_conflict",
+    "message": "A host separation applies; acknowledge it in a fresh preview",
+    "details": [
+      "5"
+    ]
+  }
+}

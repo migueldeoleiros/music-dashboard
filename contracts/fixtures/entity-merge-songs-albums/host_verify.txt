@@ -1,0 +1,6 @@
+$ ... entity_merge_tool verify --type album --separations
+effective map: 3 rows, no drift
+separation rules: 1 rule(s), no drift
+I-OVR: every active merge acknowledges all violated separations (1 op checked)
+dormant: 1 op (23: source key not live)
+exit status 0   (2 on drift or an I-OVR violation)

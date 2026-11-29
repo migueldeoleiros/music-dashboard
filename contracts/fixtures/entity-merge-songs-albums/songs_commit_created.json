@@ -1,0 +1,22 @@
+{
+  "note": "POST /api/merges/songs body {source_key,target_key,preview_token,mapping_version:'7',idempotency_key,display_name_from?,display_image_from?,override_separation_ids?:[]}",
+  "status": 201,
+  "headers": {
+    "Cache-Control": "no-store"
+  },
+  "body": {
+    "operation_id": 21,
+    "source_key": "7c1f9d52-8e0a-4a1e-b3c5-2d9e4f6a7b21",
+    "target_key": "0b4bf6ef-3d6c-4b8a-9d01-5a8a3b1d6f10",
+    "canonical_key": "0b4bf6ef-3d6c-4b8a-9d01-5a8a3b1d6f10",
+    "mapping_version": "8",
+    "replayed": false,
+    "status": "active",
+    "display_name_from": "target",
+    "display_image_from": "target",
+    "display_name_key": "0b4bf6ef-3d6c-4b8a-9d01-5a8a3b1d6f10",
+    "display_image_key": "0b4bf6ef-3d6c-4b8a-9d01-5a8a3b1d6f10",
+    "entity_type": "song",
+    "overridden_separation_ids": []
+  }
+}

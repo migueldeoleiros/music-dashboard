@@ -1,0 +1,73 @@
+{
+  "note": "GET /api/merges/songs/preview?source_key=<S_RADIO>&target_key=<S_OMT>; token placeholder; separation_ids/pairs are [] except for separation_conflict",
+  "status": 200,
+  "headers": {
+    "Cache-Control": "no-store"
+  },
+  "body": {
+    "source": {
+      "key": "7c1f9d52-8e0a-4a1e-b3c5-2d9e4f6a7b21",
+      "label": "One More Time (Radio Edit)",
+      "kind": "mbid",
+      "mbid": "7c1f9d52-8e0a-4a1e-b3c5-2d9e4f6a7b21",
+      "listens": 41,
+      "alternate_labels": [],
+      "artists": [
+        "Daft Punk"
+      ],
+      "album": "Discovery",
+      "first_year": 2022,
+      "last_year": 2026,
+      "track_count": null,
+      "duration_ms": 238000,
+      "group_size": 1,
+      "image_url": null,
+      "members": [],
+      "image_source": "none",
+      "is_canonical": true
+    },
+    "target": {
+      "key": "0b4bf6ef-3d6c-4b8a-9d01-5a8a3b1d6f10",
+      "label": "One More Time",
+      "kind": "mbid",
+      "mbid": "0b4bf6ef-3d6c-4b8a-9d01-5a8a3b1d6f10",
+      "listens": 310,
+      "alternate_labels": [],
+      "artists": [
+        "Daft Punk"
+      ],
+      "album": "Discovery",
+      "first_year": 2019,
+      "last_year": 2026,
+      "track_count": null,
+      "duration_ms": 320000,
+      "group_size": 1,
+      "image_url": "/artwork/3f2a9c1e5b7d4e60a1b2c3d4e5f60718.webp",
+      "members": [],
+      "image_source": "own",
+      "is_canonical": true
+    },
+    "direction": "source_into_target",
+    "mapping_version": "7",
+    "impact": {
+      "listens_source": 41,
+      "listens_target": 310,
+      "group_size_after": 2
+    },
+    "warnings": [
+      {
+        "code": "different_title",
+        "message": "The titles differ: ‘One More Time (Radio Edit)’ and ‘One More Time’.",
+        "severity": "info",
+        "separation_ids": [],
+        "pairs": []
+      }
+    ],
+    "preview_token": "eyJ2IjoyLCJlIjoic29uZyIsInMiOiIiLCJ0IjoiIiwibXYiOiI3Iiwic3AiOltdLCJleHAiOjE3NjQ0NDQwMDB9.Zml4dHVyZS1ub3QtYS1yZWFsLW1hYw",
+    "expires_in": 600,
+    "display_defaults": {
+      "name_from": "target",
+      "image_from": "target"
+    }
+  }
+}

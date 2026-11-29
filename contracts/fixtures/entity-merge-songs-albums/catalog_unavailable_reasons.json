@@ -1,0 +1,16 @@
+{
+  "note": "not an HTTP response: normative server texts (§3.3) and the client-owned fallback text (§3.1)",
+  "status": 200,
+  "headers": {
+    "Cache-Control": "no-store"
+  },
+  "body": {
+    "codes": {
+      "missing_title": "This item has no title, so it has no stable identity to merge.",
+      "missing_artist": "This item has no artist name, so it cannot be identified safely.",
+      "ambiguous_artist": "Plays under this title are credited to more than one artist identity, so merging could affect unrelated plays.",
+      "check_unavailable": "Merge availability could not be checked right now."
+    },
+    "client_text_when_action_null": "Merge is not available here."
+  }
+}

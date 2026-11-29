@@ -1,0 +1,29 @@
+{
+  "note": "GET /api/artist-credits?dimension=tracks&key=<any member key>: answers with the group's display-holder credits (§4.3, §8.6); credits[key] keyed by requested key",
+  "status": 200,
+  "headers": {
+    "Cache-Control": "no-store"
+  },
+  "body": {
+    "artists": [
+      {
+        "key": "056e4f3e-d505-4dad-8ec1-d04f521cbb56",
+        "label": "Daft Punk"
+      }
+    ],
+    "credits": {
+      "7c1f9d52-8e0a-4a1e-b3c5-2d9e4f6a7b21": [
+        {
+          "key": "056e4f3e-d505-4dad-8ec1-d04f521cbb56",
+          "label": "Daft Punk"
+        }
+      ],
+      "0b4bf6ef-3d6c-4b8a-9d01-5a8a3b1d6f10": [
+        {
+          "key": "056e4f3e-d505-4dad-8ec1-d04f521cbb56",
+          "label": "Daft Punk"
+        }
+      ]
+    }
+  }
+}
