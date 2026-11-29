@@ -31,7 +31,7 @@ from sqlalchemy.exc import OperationalError
 from music_dashboard.application.enrich_metadata import recognized_votes
 from music_dashboard.domain.metadata.policies import valid_country
 
-from .. import identity_index
+from .. import identity_index, item_projection
 from .listening_sync import SyncRepository
 from .metadata import ENRICHMENT_LOCK
 
@@ -146,6 +146,9 @@ class RebuildRepository:
             self._rebuild_listens(c, user, stats, counts)
         stats.update({f"listens_{k}": v for k, v in counts.items()})
         stats["identity_keys"] = identity_index.recompute_all(c)
+        for etype in item_projection.TYPES:
+            stats[f"{etype}_keys"] = identity_index.recompute_all(c, etype)
+            item_projection.refresh(c, etype)
         stats.update(self._rebuild_metadata(c))
         # Generation row last (contract 11.3: index locks before the generation row).
         c.execute(text("SELECT 1 FROM data_generation WHERE id = 1 FOR UPDATE"))

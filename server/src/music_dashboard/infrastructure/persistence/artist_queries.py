@@ -6,10 +6,19 @@ from typing import Any
 
 from sqlalchemy import Connection, text
 
-from music_dashboard.domain.identity_keys import Grouped, encode_name_key
+from music_dashboard.domain.identity_keys import (
+    Grouped,
+    Pair,
+    decode_name_key,
+    encode_name_key,
+    is_mbid_key,
+)
 from music_dashboard.infrastructure.persistence.identity_map import (
+    MapFlags,
     canon_lookup,
+    group_members,
     remap_credits,
+    resolve_root,
 )
 from music_dashboard.infrastructure.persistence.statistics_queries import (
     ALBUM_RANKING,
@@ -19,6 +28,7 @@ from music_dashboard.infrastructure.persistence.statistics_queries import (
     FOLD,
     TRACK_RANKING,
     WHITESPACE,
+    common_text,
 )
 
 # Reuse frozen identity/title policies without changing the frozen aggregate queries.
@@ -96,17 +106,30 @@ def match(p: dict[str, Any]) -> str:
 
 
 def scoped(p: dict[str, Any]) -> str:
-    return SCOPED_GROUP if p.get("members") is not None else SCOPED
+    """Selection of this artist + the shared identity statements. With song/album rules the
+    item stage (global projection, filtered/aggregated after: 16.6) is part of the prefix."""
+    flags: MapFlags = p.get("flags") or MapFlags()
+    if not (flags.song or flags.album):
+        return SCOPED_GROUP if p.get("members") is not None else SCOPED
+    grouped = p.get("members") is not None
+    head = MATCH_GROUP if grouped else MATCH
+    full = common_text(MapFlags(grouped, flags.song, flags.album))
+    return head + ", names AS (" + full.split("), names AS (", 1)[1]
 
 
 def params(
-    key: str, tz: str = "UTC", minutes: bool = False, members: list[str] | None = None
+    key: str,
+    tz: str = "UTC",
+    minutes: bool = False,
+    members: list[str] | None = None,
+    flags: MapFlags | None = None,
 ) -> dict[str, Any]:
     """`key` is the canonical root when `members` (all member keys incl. the root) is given:
     the effective map is non-empty and selection runs through MATCH_GROUP."""
     return {
         "key": key,
         "members": members,
+        "flags": flags,
         "mbids": [m for m in members or [] if not m.startswith("name:")],
         "names": [m[5:] for m in members or [] if m.startswith("name:")],
         "mbid": None if key.startswith("name:") else key,
@@ -383,16 +406,20 @@ def name_credit_sets(
 
 
 def grouped_credit_sets(
-    c: Connection, dimension: str, key: Grouped, members: list[str]
+    c: Connection,
+    dimension: str,
+    key: Grouped,
+    members: list[str],
+    flags: MapFlags | None = None,
 ) -> list[list[dict[str, Any]]]:
     """Credit sets of a GROUPED id-less ranking key (12.5.3): the listens whose projected
     ranking key (the very projection the rankings use) equals the key. Canonical credits."""
     values = "track_values" if dimension == "tracks" else "album_values"
-    p = params(key.canonical_key, members=members)
+    p = params(key.canonical_key, members=members, flags=flags)
     gkey = encode_name_key(key)
     rows = c.execute(
         text(
-            SCOPED_GROUP
+            scoped(p)
             + f"""
  , sel AS MATERIALIZED (
   SELECT s.id, s.artist_name FROM selected s JOIN {values} v ON v.id=s.id
@@ -423,3 +450,26 @@ def grouped_credit_sets(
             return []
         out.append(credits)
     return canonical_sets(c, out)
+
+
+ITEM_TYPE = {"tracks": "song", "albums": "album"}
+
+
+def bucket_credits(
+    c: Connection, dimension: str, key: str, flags: MapFlags
+) -> list[dict[str, Any]]:
+    """Reliable credits of ONE bucket key (id, Pair or Grouped); [] when unresolvable."""
+    mapped = flags.artist
+    if is_mbid_key(key):
+        return resolve_credits(credit_sets(c, dimension, key, canon=mapped))
+    parsed = decode_name_key(key)
+    if isinstance(parsed, Grouped):
+        if mapped and resolve_root(c, parsed.canonical_key) == parsed.canonical_key:
+            members = group_members(c, parsed.canonical_key)
+            return resolve_credits(grouped_credit_sets(c, dimension, parsed, members, flags))
+        return []
+    if isinstance(parsed, Pair):
+        return resolve_credits(
+            name_credit_sets(c, dimension, parsed.artist, parsed.title, canon=mapped)
+        )
+    return []

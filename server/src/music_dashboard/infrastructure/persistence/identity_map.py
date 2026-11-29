@@ -25,6 +25,34 @@ def has_effective_map(c: Connection, entity_type: str = ARTIST) -> bool:
     )
 
 
+@dataclass(frozen=True)
+class MapFlags:
+    """Which identity stages the snapshot needs. All False => the Phase 2 SQL text, unchanged."""
+
+    artist: bool = False
+    song: bool = False  # song rules exist (manual map or separations)
+    album: bool = False
+
+    @property
+    def any(self) -> bool:
+        return self.artist or self.song or self.album
+
+
+def map_flags(c: Connection) -> MapFlags:
+    """One round trip with cheap EXISTS probes in the page's own snapshot (rule R-SNAP)."""
+    row = c.execute(
+        text(
+            """SELECT
+ EXISTS (SELECT 1 FROM entity_effective_map WHERE entity_type='artist'),
+ EXISTS (SELECT 1 FROM entity_effective_map WHERE entity_type='song')
+  OR EXISTS (SELECT 1 FROM entity_separation_rules WHERE entity_type='song'),
+ EXISTS (SELECT 1 FROM entity_effective_map WHERE entity_type='album')
+  OR EXISTS (SELECT 1 FROM entity_separation_rules WHERE entity_type='album')"""
+        )
+    ).one()
+    return MapFlags(bool(row[0]), bool(row[1]), bool(row[2]))
+
+
 def resolve_root(c: Connection, key: str, entity_type: str = ARTIST) -> str:
     """Root of the group containing `key` (the key itself when ungrouped)."""
     root = c.execute(
@@ -76,7 +104,9 @@ def group_members(c: Connection, root: str, entity_type: str = ARTIST) -> list[s
     return list(dict.fromkeys([root, *rows]))
 
 
-def image_chains(c: Connection, keys: Iterable[str]) -> dict[str, list[str]]:
+def image_chains(
+    c: Connection, keys: Iterable[str], entity_type: str = ARTIST
+) -> dict[str, list[str]]:
     """Grouped member key -> artwork candidates: display image holder, root, then members.
 
     (The API role cannot read merge ops, so members are ordered by depth, key rather than op_id.)"""
@@ -88,11 +118,11 @@ def image_chains(c: Connection, keys: Iterable[str]) -> dict[str, list[str]]:
             """SELECT m.member_key, m.display_image_key, m.canonical_key,
             (SELECT array_agg(g.member_key ORDER BY g.depth, g.member_key)
              FROM entity_effective_map g
-             WHERE g.entity_type = 'artist' AND g.canonical_key = m.canonical_key) AS members
+             WHERE g.entity_type = :t AND g.canonical_key = m.canonical_key) AS members
             FROM entity_effective_map m
-            WHERE m.entity_type = 'artist' AND m.member_key = ANY(CAST(:k AS text[]))"""
+            WHERE m.entity_type = :t AND m.member_key = ANY(CAST(:k AS text[]))"""
         ),
-        {"k": wanted},
+        {"k": wanted, "t": entity_type},
     )
     return {r[0]: list(dict.fromkeys([r[1], r[2], *(r[3] or [])])) for r in rows}
 
@@ -109,4 +139,70 @@ def remap_credits(canon: dict[str, Canon], credits: list[dict[str, Any]]) -> lis
         elif hit.key not in seen:
             seen.add(hit.key)
             out.append({**credit, "key": hit.key, "label": hit.label})
+    return out
+
+
+def item_chains(
+    c: Connection, entity_type: str, keys: Iterable[str]
+) -> dict[str, tuple[str, list[str]]]:
+    """Song/album row key (any member or root) -> (name holder key, image candidates).
+
+    Image candidates: display image holder, root, then members by (depth, key) (4.3)."""
+    wanted = sorted({k for k in keys if k})
+    if not wanted:
+        return {}
+    rows = c.execute(
+        text(
+            """SELECT m.member_key, m.display_name_key, m.display_image_key, m.canonical_key,
+            (SELECT array_agg(g.member_key ORDER BY g.depth, g.member_key)
+             FROM entity_effective_map g
+             WHERE g.entity_type = :t AND g.canonical_key = m.canonical_key) AS members
+            FROM entity_effective_map m
+            WHERE m.entity_type = :t AND m.member_key = ANY(CAST(:k AS text[]))"""
+        ),
+        {"t": entity_type, "k": wanted},
+    )
+    return {r[0]: (r[1], list(dict.fromkeys([r[2], r[3], *(r[4] or [])]))) for r in rows}
+
+
+def final_item_keys(
+    c: Connection, entity_type: str, rows: Iterable[tuple[str | None, str | None]]
+) -> list[str | None]:
+    """Final row key per (atom, legacy key) pair of individual listens (history/recent).
+
+    Same rule as the ranking SQL: the projection row's `row_key` when it exists, is ready and
+    was built for this legacy key; otherwise the manual map applied to the legacy key."""
+    pairs = list(rows)
+    atoms = sorted({a for a, _ in pairs if a})
+    ready = False
+    proj: dict[str, tuple[str, str]] = {}
+    if atoms:
+        ready = bool(
+            c.execute(
+                text("SELECT projection_ready FROM entity_search_state WHERE entity_type=:t"),
+                {"t": entity_type},
+            ).scalar_one_or_none()
+        )
+        if ready:
+            proj = {
+                r[0]: (r[1], r[2])
+                for r in c.execute(
+                    text(
+                        "SELECT atom, legacy_key, row_key FROM entity_row_projection "
+                        "WHERE entity_type=:t AND atom = ANY(CAST(:a AS text[]))"
+                    ),
+                    {"t": entity_type, "a": atoms},
+                )
+            }
+    legacy = sorted({k for _, k in pairs if k})
+    mapped = canon_lookup(c, legacy, entity_type)
+    out: list[str | None] = []
+    for atom, key in pairs:
+        if key is None:
+            out.append(None)
+        elif atom in proj and proj[atom][0] == key:
+            out.append(proj[atom][1])
+        else:
+            hit = mapped.get(key)
+            out.append(hit.key if hit else key)
     return out

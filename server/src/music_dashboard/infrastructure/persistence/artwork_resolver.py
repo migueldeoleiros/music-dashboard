@@ -31,13 +31,17 @@ from music_dashboard.infrastructure.persistence.artist_cover_fallback import (
     artist_cover_fallbacks,
 )
 from music_dashboard.infrastructure.persistence.identity_map import (
+    MapFlags,
     canon_lookup,
+    final_item_keys,
     group_members,
     has_effective_map,
     image_chains,
+    item_chains,
 )
 
 KINDS = ("artist", "album", "track")
+_MAP_TYPE = {"artist": "artist", "album": "album", "track": "song"}
 
 _BY_MBID = """SELECT entity_mbid::text, image_url FROM artwork
  WHERE entity_type=:kind AND status='resolved' AND entity_mbid = ANY(CAST(:keys AS uuid[]))"""
@@ -62,7 +66,9 @@ def resolve_artwork(
         raise ValueError(f"Unsupported artwork type: {entity_type}")
     wanted = sorted({k for k in keys if k})
     # Grouped artists (effective map): display image holder, root, then members (12.3).
-    chains = image_chains(c, wanted) if entity_type == "artist" else {}
+    # Grouped artists / merged songs and albums (effective map): display image holder, root,
+    # then members (4.3). Empty map => no chain.
+    chains = image_chains(c, wanted, _MAP_TYPE[entity_type])
     lookup = sorted(set(wanted) | {k for chain in chains.values() for k in chain})
     ids = [k for k in lookup if MBID.match(k)]
     names = [k for k in lookup if k.startswith("name:")]
@@ -94,7 +100,16 @@ def resolve_artwork(
                             found.pop(key, None)
         found = {k: v for k, v in found.items() if k in wanted}
     else:
-        _grouped_name_covers(c, entity_type, names, found, params, projection)
+        for key in wanted:
+            chain = chains.get(key)
+            hit = next((k for k in chain if k in found), None) if chain else None
+            if hit is not None:  # the holder's own artwork, then root, then members
+                found[key] = found[hit]
+        wanted_set = set(wanted)
+        _grouped_name_covers(
+            c, entity_type, [n for n in names if n in wanted_set], found, params, projection
+        )
+        found = {k: v for k, v in found.items() if not chains or k in wanted}
     directory = artwork_dir()
     return {key: public_url(directory, url) for key, url in found.items()}
 
@@ -259,7 +274,13 @@ def resolve_ranked_artwork(
     missing = [k for k in wanted if k not in found]
     if not missing:
         return found
-    primary = {k: artist_key or _primary_artist_key(c, kind, k) for k in missing}
+    holders = item_chains(c, _MAP_TYPE[kind], missing)  # merged groups: the holder's artist
+    primary = {
+        k: _primary_artist_key(c, kind, holders[k][0])
+        if k in holders
+        else (artist_key or _primary_artist_key(c, kind, k))
+        for k in missing
+    }
     artists = resolve_artwork(c, "artist", {a for a in primary.values() if a}, params)
     found.update({k: artists[a] for k, a in primary.items() if a and a in artists})
     return found
@@ -272,6 +293,8 @@ class SongKeys:
     track: str | None
     album: str | None
     artist: str | None  # primary (first credited) artist
+    atom: str | None = None  # raw-derived song atom (recording MBID or raw Pair key)
+    merged: bool = False  # `track` is a merged group's root: the holder's image comes first
 
 
 def fold(value: str | None, whitespace: str) -> str:
@@ -315,6 +338,9 @@ def song_keys(
         else _name_key(artist_name, track_name, whitespace, g),
         album=str(album_id) if album_id else _name_key(artist_name, release_name, whitespace, g),
         artist=primary_artist_key,
+        atom=str(recording_mbid)
+        if recording_mbid
+        else _name_key(artist_name, track_name, whitespace),
     )
 
 
@@ -331,9 +357,53 @@ def resolve_song_artwork(
     ]
     artists = resolve_artwork(c, "artist", pending, params) if pending else {}
     return [
-        (s.album and albums.get(s.album))
+        (s.merged and s.track and tracks.get(s.track))
+        or (s.album and albums.get(s.album))
         or (s.track and tracks.get(s.track))
         or (s.artist and artists.get(s.artist))
         or None
         for s in songs
     ]
+
+
+@dataclass(frozen=True)
+class SongView:
+    """One listen's song after the item stage (contract 16.6)."""
+
+    key: str | None  # final row key (root of a merged group), None when the title is blank
+    keys: SongKeys  # artwork keys (track = final key)
+    title: str | None = None  # holder label of a merged group, else None (raw title stays)
+    credits: list[dict[str, Any]] | None = None  # holder bucket's credits, else None (row's own)
+
+
+def project_songs(c: Connection, flags: MapFlags, songs: Sequence[SongKeys]) -> list[SongView]:
+    """Final song key + holder values per listen. No song rules => keys unchanged, no queries."""
+    if not flags.song:
+        return [SongView(s.track, s) for s in songs]
+    from dataclasses import replace
+
+    from music_dashboard.infrastructure.persistence import artist_queries as q  # import cycle
+
+    final = final_item_keys(c, "song", [(s.atom, s.track) for s in songs])
+    roots = item_chains(c, "song", [k for k in final if k])
+    labels = {k: v.label for k, v in canon_lookup(c, [k for k in final if k], "song").items()}
+    credits: dict[str, list[dict[str, Any]]] = {}
+    out: list[SongView] = []
+    for s, key in zip(songs, final, strict=True):
+        if key is None or key not in roots:
+            out.append(SongView(key, replace(s, track=key) if key != s.track else s))
+            continue
+        holder = roots[key][0]
+        if holder not in credits:
+            credits[holder] = q.bucket_credits(c, "tracks", holder, flags)
+        held = credits[holder]
+        primary = held[0]["key"] if held else None
+        out.append(
+            SongView(
+                key,
+                replace(s, track=key, artist=primary or s.artist, merged=True),
+                title=labels.get(key),
+                credits=held or None,
+            )
+        )
+    return out

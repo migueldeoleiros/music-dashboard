@@ -11,10 +11,12 @@ from sqlalchemy.exc import SQLAlchemyError
 
 from music_dashboard.domain.identity_keys import artist_key_for_name
 from music_dashboard.infrastructure.persistence.artwork_resolver import (
+    project_songs,
     resolve_song_artwork,
     song_keys,
 )
-from music_dashboard.infrastructure.persistence.identity_map import canon_lookup
+from music_dashboard.infrastructure.persistence.identity_map import canon_lookup, map_flags
+from music_dashboard.infrastructure.persistence.item_eligibility import batch as item_actions
 from music_dashboard.infrastructure.persistence.statistics_queries import CASEFOLD, WHITESPACE
 from music_dashboard.presentation.api.schemas.history import ArtistCredit, HistoryItem
 
@@ -142,34 +144,42 @@ class SQLPublicHistory:
                             item = ArtistCredit(key=hit.key, label=hit.label)
                         if item not in bucket:
                             bucket.append(item)
+                specs = [
+                    song_keys(
+                        recording_mbid=row["recording_mbid"],
+                        release_group_mbid=row["release_group_mbid"],
+                        release_mbid=row["release_mbid"],
+                        artist_name=row["artist_name"],
+                        track_name=row["track_name"],
+                        release_name=row["release_name"],
+                        primary_artist_key=(
+                            credits[row["id"]][0].key if credits.get(row["id"]) else None
+                        ),
+                        whitespace=WHITESPACE,
+                        grouped_artist=bool(
+                            credits.get(row["id"]) and credits[row["id"]][0].key in grouped_keys
+                        ),
+                    )
+                    for row in visible
+                ]
+                # Item stage (16.6): final song key; merged groups show the holder's title,
+                # credits and image. `album` stays the raw per-listen text.
+                flags = map_flags(conn)
+                views = project_songs(conn, flags, specs)
                 covers = resolve_song_artwork(
                     conn,
-                    [
-                        song_keys(
-                            recording_mbid=row["recording_mbid"],
-                            release_group_mbid=row["release_group_mbid"],
-                            release_mbid=row["release_mbid"],
-                            artist_name=row["artist_name"],
-                            track_name=row["track_name"],
-                            release_name=row["release_name"],
-                            primary_artist_key=(
-                                credits[row["id"]][0].key if credits.get(row["id"]) else None
-                            ),
-                            whitespace=WHITESPACE,
-                            grouped_artist=bool(
-                                credits.get(row["id"]) and credits[row["id"]][0].key in grouped_keys
-                            ),
-                        )
-                        for row in visible
-                    ],
+                    [v.keys for v in views],
                     {"casefold": CASEFOLD, "whitespace": WHITESPACE},
                 )
+                actions = item_actions(conn, "song", (v.key for v in views))
                 items = [
                     HistoryItem(
                         image_url=url,
-                        title=(row["track_name"] or "").strip() or "[Missing title]",
+                        title=v.title or (row["track_name"] or "").strip() or "[Missing title]",
                         album=(row["release_name"] or "").strip() or None,
-                        artists=credits.get(row["id"])
+                        artists=[ArtistCredit.model_validate(a) for a in v.credits]
+                        if v.credits
+                        else credits.get(row["id"])
                         or [
                             ArtistCredit(
                                 key=None,
@@ -177,8 +187,9 @@ class SQLPublicHistory:
                             )
                         ],
                         group=row["heading"],
+                        action=actions[v.key],
                     )
-                    for row, url in zip(visible, covers, strict=True)
+                    for row, v, url in zip(visible, views, covers, strict=True)
                 ]
                 next_boundary = (
                     (visible[-1]["listened_at"], visible[-1]["id"]) if len(rows) > limit else None

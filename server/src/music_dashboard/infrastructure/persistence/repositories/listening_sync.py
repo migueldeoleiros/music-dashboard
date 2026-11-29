@@ -23,7 +23,7 @@ from sqlalchemy import Connection, Engine, text
 from music_dashboard.domain.listening.entities import epoch_seconds
 from music_dashboard.domain.listening.feat_credit import split_feat
 
-from .. import identity_index
+from .. import identity_index, item_projection
 from ..models import DataGeneration
 from ..statistics_queries import WHITESPACE
 
@@ -596,13 +596,14 @@ class SyncRepository:
             counts = self._apply(c, user, "export", snapshot_at)
             deleted = 0
             if to_delete:
-                identity_index.subtract(
-                    c,
+                doomed = (
                     "SELECT l.id FROM listens l JOIN raw_listens r ON r.user_name = l.user_name "
                     "AND r.listened_at = l.listened_at AND r.recording_msid = l.recording_msid "
-                    + candidates_sql,
-                    scope,
+                    + candidates_sql
                 )
+                pre = item_projection.before_listen_change(c, doomed, scope)
+                for etype in identity_index.ENTITY_TYPES:
+                    identity_index.subtract(c, doomed, scope, etype)
                 deleted = c.execute(
                     text(
                         f"WITH k AS (UPDATE raw_listens r SET tombstoned_at = :snap, "
@@ -613,6 +614,7 @@ class SyncRepository:
                     ),
                     scope,
                 ).rowcount
+                item_projection.after_listen_change(c, None, scope, pre)
             if counts["changed"] or to_delete:
                 self._bump_generation(c)
         return {
@@ -744,7 +746,9 @@ class SyncRepository:
             "r.user_name = :u AND r.listened_at = s.listened_at "
             "AND r.recording_msid = s.recording_msid"
         )
-        identity_index.subtract(c, touched, p)  # before listens/listen_artists change
+        pre = item_projection.before_listen_change(c, touched, p)
+        for etype in identity_index.ENTITY_TYPES:  # before listens/listen_artists change
+            identity_index.subtract(c, touched, p, etype)
         inserted = flagged(
             "INSERT INTO raw_listens (user_name, listened_at, recording_msid, payload, "
             "provenance, fetched_at) SELECT :u, s.listened_at, s.recording_msid, s.payload, "
@@ -802,7 +806,9 @@ class SyncRepository:
                 "jsonb_array_elements(d.artists) WITH ORDINALITY AS o(e, ord)"
             )
         )
-        identity_index.add(c, touched, p)  # index maintenance precedes the generation bump
+        for etype in identity_index.ENTITY_TYPES:  # index maintenance precedes the generation bump
+            identity_index.add(c, touched, p, etype)
+        item_projection.after_listen_change(c, touched, p, pre)
         quarantined = c.execute(
             text(
                 "INSERT INTO quarantined_listens (user_name, reason, missing_fields, payload, "

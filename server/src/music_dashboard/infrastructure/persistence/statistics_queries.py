@@ -17,7 +17,7 @@ from copy import deepcopy
 from datetime import date
 from threading import Lock
 from time import monotonic
-from typing import Any
+from typing import Any, Literal
 
 from sqlalchemy import Connection, Engine, text
 from sqlalchemy.exc import SQLAlchemyError
@@ -40,7 +40,11 @@ from music_dashboard.domain.statistics.policies import (
 )
 from music_dashboard.infrastructure.artwork.urls import validate_image_url
 from music_dashboard.infrastructure.persistence.artwork_resolver import resolve_ranked_artwork
-from music_dashboard.infrastructure.persistence.identity_map import has_effective_map
+from music_dashboard.infrastructure.persistence.identity_map import (
+    MapFlags,
+    map_flags,
+)
+from music_dashboard.infrastructure.persistence.item_eligibility import batch as item_actions
 from music_dashboard.infrastructure.persistence.timezones import load_timezones
 
 # Preserve full Unicode casefold (ß, sigma, ligatures, etc.), not locale lower().
@@ -363,6 +367,70 @@ _VAL_L = """), album_values AS (
 COMMON = _P1 + _CRED_L + _P2 + _P3 + _VAL_L
 COMMON_MAPPED = _P1 + _CRED_M + _P2 + _GRP1 + _P3 + _GRP2 + _VAL_M
 
+# Item stage (song/album rules, contract 5.1/16.1): ONLY when the snapshot has song/album rules.
+# The Phase 2 values keep their text under the name `*_values0`; the stage then re-keys each
+# listen: final = the shared projection row of its atom (row_key, already holding partition
+# effects and the manual map) when that row was built for this listen's legacy key and the
+# projection is ready, else the manual map applied to the legacy key (degraded). Merged groups
+# take the holder label (root self-row of the map); mbid only for id roots, state follows it.
+_UUID = "'^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$'"
+
+
+def _item_stage(kind: str, etype: str, id_expr: str, title_col: str) -> str:
+    return f"""
+, {kind}_ready AS MATERIALIZED (
+ SELECT coalesce((SELECT projection_ready FROM entity_search_state
+                  WHERE entity_type='{etype}'), false) AS ok
+), {kind}_item AS (
+ SELECT v.id, v.day, v.label, v.weight, v.key AS lkey, f.key,
+   r.canonical_label AS holder,
+   CASE WHEN r.canonical_key IS NOT NULL
+        THEN CASE WHEN f.key ~ {_UUID} THEN f.key END
+        WHEN f.key = v.key THEN v.mbid
+        WHEN f.key ~ {_UUID} THEN f.key END AS mbid,
+   v.state AS lstate
+ FROM {kind}_values0 v JOIN selected l ON l.id=v.id
+ LEFT JOIN normalized n ON n.name=l.{title_col}
+ LEFT JOIN normalized a ON a.name=l.artist_name
+ LEFT JOIN entity_row_projection p ON p.entity_type='{etype}'
+  AND p.atom=coalesce({id_expr},
+    'name:' || jsonb_build_array(coalesce(a.folded,''),coalesce(n.folded,''))::text)
+ LEFT JOIN entity_effective_map m ON m.entity_type='{etype}' AND m.member_key=v.key
+ CROSS JOIN {kind}_ready rd
+ CROSS JOIN LATERAL (SELECT CASE WHEN rd.ok AND p.legacy_key=v.key THEN p.row_key
+                                 ELSE coalesce(m.canonical_key, v.key) END AS key) f
+ LEFT JOIN entity_effective_map r ON r.entity_type='{etype}' AND r.member_key=f.key
+), {kind}_values AS (
+ SELECT i.id, i.day, i.key, coalesce(i.holder, i.label) AS label, i.mbid,
+   CASE WHEN i.holder IS NOT NULL THEN CASE WHEN i.mbid IS NULL THEN 'unmapped' ELSE 'resolved' END
+        WHEN i.key = i.lkey OR i.lstate = 'missing' THEN i.lstate
+        WHEN i.mbid IS NULL THEN 'unmapped' ELSE 'resolved' END AS state, i.weight
+ FROM {kind}_item i
+)
+"""
+
+
+_ALBUM_STAGE = _item_stage(
+    "album", "album", "coalesce(l.release_group_mbid,l.release_mbid)::text", "release_name"
+)
+_TRACK_STAGE = _item_stage("track", "song", "l.recording_mbid::text", "track_name")
+
+
+def common_text(flags: MapFlags) -> str:
+    """Statement prefix for these flags. No song/album rules => the Phase 2 text, unchanged."""
+    base = COMMON_MAPPED if flags.artist else COMMON
+    if not (flags.song or flags.album):
+        return base
+    if flags.album:
+        base = base.replace("), album_values AS (", "), album_values0 AS (", 1)
+    if flags.song:
+        base = base.replace("), track_values AS (", "), track_values0 AS (", 1)
+    return (
+        base.rstrip("\n")
+        + (_ALBUM_STAGE if flags.album else "")
+        + (_TRACK_STAGE if flags.song else "")
+    )
+
 
 # Rankings-only label recovery. Appended to COMMON for rankings/albums and rankings/tracks ONLY;
 # pies/evolution/coverage/countries keep album_values/track_values untouched. Keys, weights,
@@ -475,8 +543,8 @@ TRACK_RANKING = f"""
 
 
 def _common(c: Connection) -> str:
-    """Statement prefix for this snapshot: legacy text unless the effective map has groups."""
-    return COMMON_MAPPED if has_effective_map(c) else COMMON
+    """Statement prefix for this snapshot: legacy text unless a map/rule set is non-empty."""
+    return common_text(map_flags(c))
 
 
 RECOVERY_FAMILIES = ("rankings/albums", "rankings/tracks")
@@ -555,6 +623,7 @@ MINUTES_INCLUDED_SOURCE = {
     "albums": None,
     "tracks": None,
 }
+ITEM_TYPES: dict[str, Literal["song", "album"]] = {"tracks": "song", "albums": "album"}
 TABLES = {
     "artists": "artist_values",
     "albums": "album_values",
@@ -574,6 +643,14 @@ def totals_sql(dimension: str, table: str | None = None) -> str:
         sum(weight)::float8 AS listens
  FROM {table or TABLES[dimension]} GROUP BY key
  """
+
+
+def _unchecked(result: dict[str, Any]) -> bool:
+    """True when an eligibility check timed out: such a page must not be cached."""
+    return any(
+        (a := i.get("action")) is not None and a["unavailable_code"] == "check_unavailable"
+        for i in result.get("items", ())
+    )
 
 
 class ResponseCache:
@@ -699,7 +776,7 @@ class SQLStatisticsQueries:
             # and grows with every identity/map CTE, so it is disabled for ALL chart families
             # (transaction-local; results are unaffected).
             c.execute(text("SELECT set_config('jit', 'off', true)"))
-            if has_effective_map(c):
+            if map_flags(c).any:
                 # CTE row estimates are guesses; with grouping CTEs present they lead to merge
                 # joins sized for billions of rows. Hash joins are right for every join here.
                 c.execute(text("SELECT set_config('enable_mergejoin', 'off', true)"))
@@ -875,6 +952,7 @@ class SQLStatisticsQueries:
                         ]
                         if art_type:
                             self._apply_artwork(c, result["items"], art_type, params)
+                        self._apply_actions(c, result["items"], dimension)
                     else:
                         result["slices"] = [
                             {
@@ -886,7 +964,8 @@ class SQLStatisticsQueries:
                             }
                             for r in rows
                         ]
-            self.cache.put(key, result)
+            if not _unchecked(result):
+                self.cache.put(key, result)
             return result
 
     @staticmethod
@@ -898,6 +977,16 @@ class SQLStatisticsQueries:
         covers = resolve_ranked_artwork(c, kind, (i["key"] for i in items), params)
         for item in items:
             item["image_url"] = covers.get(item["key"])
+
+    @staticmethod
+    def _apply_actions(c: Connection, items: list[dict[str, Any]], dimension: str) -> None:
+        """Merge action of track/album rows (3.3), one batch per page; artists/genres: null."""
+        etype = ITEM_TYPES.get(dimension)
+        if etype is None:
+            return
+        actions = item_actions(c, etype, (i["key"] for i in items))
+        for item in items:
+            item["action"] = actions[item["key"]].model_dump()
 
     @staticmethod
     def _included(

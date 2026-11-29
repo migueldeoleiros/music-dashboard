@@ -36,12 +36,16 @@ def test_backfill_is_batched_resumable_and_finishes_last(run, data, migrated_db)
     assert code == 0 and "Stopped after 1 batch" in out
     with migrated_db.connect() as c:
         assert c.execute(text("SELECT count(*) FROM entity_identity_index")).scalar_one() == 2
-        assert not c.execute(text("SELECT index_ready FROM entity_search_state")).scalar_one()
+        assert not c.execute(
+            text("SELECT index_ready FROM entity_search_state WHERE entity_type='artist'")
+        ).scalar_one()
     code, out = run("backfill-index", "--batch-size", "2")  # resumes from the cursor
     assert code == 0 and "Index ready" in out
     with migrated_db.connect() as c:
         assert c.execute(text("SELECT count(*) FROM entity_identity_index")).scalar_one() == 4
-        assert c.execute(text("SELECT index_ready FROM entity_search_state")).scalar_one()
+        assert c.execute(
+            text("SELECT index_ready FROM entity_search_state WHERE entity_type='artist'")
+        ).scalar_one()
     code, out = run("backfill-index")
     assert code == 0 and "already ready" in out
     code, out = run("backfill-index", "--restart", "--batch-size", "3")
@@ -90,7 +94,9 @@ def test_enable_search_flow(run, data, migrated_db):
         pytest.skip("pg_trgm unavailable")
     assert code == 0 and "enabled" in out
     with migrated_db.connect() as c:
-        assert c.execute(text("SELECT trgm_ready FROM entity_search_state")).scalar_one()
+        assert c.execute(
+            text("SELECT trgm_ready FROM entity_search_state WHERE entity_type='artist'")
+        ).scalar_one()
     assert "mode=fuzzy" in run("verify")[1]
     assert run("enable-search")[0] == 0  # idempotent
 
@@ -118,7 +124,9 @@ def test_enable_search_refuses_without_api_select(run, data, migrated_db):
         code, out = run("enable-search")
         assert code == 1 and "privileges" in out
         with migrated_db.connect() as c:
-            assert not c.execute(text("SELECT trgm_ready FROM entity_search_state")).scalar_one()
+            assert not c.execute(
+                text("SELECT trgm_ready FROM entity_search_state WHERE entity_type='artist'")
+            ).scalar_one()
     finally:
         with migrated_db.begin() as c:
             c.execute(text("GRANT SELECT ON entity_identity_index TO music_api"))
