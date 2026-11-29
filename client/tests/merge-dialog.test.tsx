@@ -107,7 +107,7 @@ it('shows explicit source → target confirmation with real name/image previews,
   expect((within(image).getByRole('radio', { name: /Target/ }) as HTMLInputElement).checked).toBe(true)
   expect(within(image).getByRole('img', { name: 'Daft Punk image' })).toBeTruthy()
   expect(within(image).getByText('No image')).toBeTruthy()
-  expect(screen.getByText(/^\d+ \+ \d+ listens$/)).toBeTruthy()
+  expect(screen.getByText(/^\d+ \+ \d+ listens( · \d+ shared, counted once)?$/)).toBeTruthy()
   expect(document.querySelector('.merge-sides')!.textContent).not.toMatch(/plays/)
   expect(posts()).toHaveLength(0)
 })

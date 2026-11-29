@@ -8,6 +8,8 @@ import { buildCountryOption, buildPieOption } from '../src/components/charts/bui
 import { readTheme, tooltipStyle } from '../src/components/charts/theme'
 import { CountryArtistsPanel, SHEET_QUERY } from '../src/features/origin-map/CountryArtistsPanel'
 import { App } from '../src/app/App'
+import { installDialogStub } from './dialog'
+import { AppProviders } from './support/providers'
 
 vi.mock('../src/components/ui/SyncStatus', () => ({ SyncStatus: () => <p>Sync status</p> }))
 // Charts are canvas; stand-ins expose the selection contract only.
@@ -39,11 +41,11 @@ afterEach(() => { cleanup(); queryClient.clear(); vi.unstubAllGlobals(); vi.rest
 function Harness({ onClosed }: { onClosed?: () => void }) {
   const [code, setCode] = useState<string | null>(null)
   const fallback = useRef<HTMLButtonElement>(null)
-  return <QueryClientProvider client={queryClient}>
+  return <AppProviders client={queryClient}>
     <button type="button" onClick={() => setCode('US')}>open</button>
     <button type="button" ref={fallback}>fallback</button>
     <CountryArtistsPanel code={code} filters={range} onClose={() => { setCode(null); onClosed?.() }} restoreFocusRef={fallback} />
-  </QueryClientProvider>
+  </AppProviders>
 }
 
 const openSheet = async () => {
@@ -204,4 +206,30 @@ it('mobile: an artist row in the sheet opens the row menu on right-click; Escape
   fireEvent.keyDown(document, { key: 'Escape' })
   expect(screen.queryByRole('menu')).toBeNull()
   expect(screen.getByRole('dialog', { name: /Artists from/ })).toBeTruthy()
+})
+
+it('mobile: the row menu mounts inside the modal sheet subtree', async () => {
+  await openSheet()
+  fireEvent.contextMenu(screen.getAllByRole('listitem')[0])
+  const menu = screen.getByRole('menu', { name: 'Artist actions' })
+  expect(menu.closest('[aria-modal="true"]')).toBe(screen.getByRole('dialog', { name: /Artists from/ }))
+  expect(menu.contains(document.activeElement)).toBe(true)
+})
+
+it('mobile: menu -> Merge dialog: each Escape closes only the topmost layer, never the sheet underneath', async () => {
+  installDialogStub()
+  await openSheet()
+  fireEvent.contextMenu(screen.getAllByRole('listitem')[0])
+  fireEvent.click(screen.getByRole('menuitem', { name: 'Merge' }))
+  const dialog = document.querySelector('dialog[open]') as HTMLElement
+  expect(dialog).toBeTruthy()
+  // The native dialog owns Escape: the sheet must not even preventDefault it (that would suppress the dialog's cancel).
+  const escape = new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true })
+  dialog.querySelector('input')!.dispatchEvent(escape)
+  expect(escape.defaultPrevented).toBe(false)
+  expect(screen.getByRole('dialog', { name: /Artists from/ })).toBeTruthy()
+  fireEvent(dialog, new Event('cancel', { cancelable: true }))
+  expect(document.querySelector('dialog[open]')).toBeNull()
+  fireEvent.keyDown(document, { key: 'Escape' })
+  expect(screen.queryByRole('dialog', { name: /Artists from/ })).toBeNull()
 })

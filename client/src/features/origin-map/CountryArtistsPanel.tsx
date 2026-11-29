@@ -62,8 +62,8 @@ function Panel({ code, filters, onClose, restoreFocusRef }: { code: string; filt
     // preventScroll: moving focus in must not make the browser scroll the page to the panel.
     ref.current?.focus({ preventScroll: true })
     const onKey = (event: KeyboardEvent) => {
-      // An open row menu owns Escape (it closes first).
-      if (event.key === 'Escape' && !event.defaultPrevented && !document.querySelector('.row-action-menu')) { event.preventDefault(); onCloseRef.current() }
+      // The topmost layer owns Escape: an open row menu or a native modal dialog (merge / unlock) closes first.
+      if (event.key === 'Escape' && !event.defaultPrevented && !document.querySelector('.row-action-menu, dialog[open]')) { event.preventDefault(); onCloseRef.current() }
     }
     document.addEventListener('keydown', onKey)
     return () => {

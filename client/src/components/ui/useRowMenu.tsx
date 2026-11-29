@@ -11,10 +11,14 @@ const EDGE = 8
 /** Viewport coordinates of the menu's top-left corner; `flipY` is where the menu's bottom goes if it does not fit below. */
 export type RowMenuAnchor = { x: number; y: number; flipY: number }
 
-type RowMenuProps = { label: string; items: ActionMenuItem[]; anchor: RowMenuAnchor; initialFocus?: 'first' | 'last'; onClose: (restoreFocus: boolean) => void }
+type RowMenuProps = {
+  label: string; items: ActionMenuItem[]; anchor: RowMenuAnchor; initialFocus?: 'first' | 'last'; onClose: (restoreFocus: boolean) => void
+  /** Where the portal mounts: the row's modal ancestor (so a modal sheet's subtree contains the menu), else `document.body`. */
+  host?: HTMLElement
+}
 
 /** Controlled, pointer/element-anchored variant of the action menu (portal, `position: fixed`), clamped to the viewport. */
-export function RowActionMenu({ label, items, anchor, initialFocus, onClose }: RowMenuProps) {
+export function RowActionMenu({ label, items, anchor, initialFocus, onClose, host }: RowMenuProps) {
   const id = useId()
   // Position once the node is attached (callback ref): measure, clamp to the viewport, flip above if it does not fit below.
   const place = useCallback((element: HTMLDivElement | null) => {
@@ -35,7 +39,7 @@ export function RowActionMenu({ label, items, anchor, initialFocus, onClose }: R
   }, [onClose])
   return createPortal(
     <MenuList id={id} label={label} items={items} onClose={onClose} initialFocus={initialFocus} listRef={place} className="row-action-menu" style={{ visibility: 'hidden' }} />,
-    document.body,
+    host ?? document.body,
   )
 }
 
@@ -45,14 +49,15 @@ export type RowMenuConfig = {
   items: ActionMenuItem[]
 }
 
-type Open = { anchor: RowMenuAnchor }
+type Open = { anchor: RowMenuAnchor; host: HTMLElement }
 type Restore = { row: HTMLElement; focused: HTMLElement | null; container: HTMLElement | null }
 type Press = { pointerId: number; x: number; y: number; row: HTMLElement }
 
 const inside = (event: { currentTarget: Element; target: EventTarget }) => event.currentTarget.contains(event.target as Node)
 const rowOf = (element: Element) => element.closest<HTMLElement>('[data-item-key]') ?? (element as HTMLElement)
-/** The row's primary focusable element: its first link (the row link, else an inline link). */
-export const primaryFocusable = (row: HTMLElement | null) => row?.querySelector<HTMLElement>('a[href]') ?? null
+const FOCUSABLE_CHILD = 'a[href], button:not([disabled]), input:not([disabled]), select, textarea, [tabindex]:not([tabindex="-1"])'
+/** The row's primary focusable element: its first link, else the row itself when it was made focusable (no focusable child). */
+export const primaryFocusable = (row: HTMLElement | null) => row?.querySelector<HTMLElement>('a[href]') ?? (row?.getAttribute('tabindex') === '0' ? row : null)
 /** Focus target after close: what was focused at open, else the row's primary focusable, else the list container. */
 function focusAfterClose(saved: Restore) {
   const candidates = [saved.focused, primaryFocusable(saved.row), saved.container]
@@ -104,7 +109,7 @@ export function useRowMenu(config: RowMenuConfig | null): { rowProps: Record<str
   const show = useCallback((anchor: RowMenuAnchor, row: HTMLElement) => {
     const active = document.activeElement
     restore.current = { row, focused: active instanceof HTMLElement && row.contains(active) ? active : null, container: row.closest<HTMLElement>('[data-item-list]') }
-    setOpen({ anchor })
+    setOpen({ anchor, host: row.closest<HTMLElement>('[aria-modal="true"]') ?? document.body })
   }, [])
   const close = useCallback((restoreFocus: boolean) => {
     setOpen(null)
@@ -120,6 +125,15 @@ export function useRowMenu(config: RowMenuConfig | null): { rowProps: Record<str
   }, [])
   const endTouch = useCallback((row?: HTMLElement) => { stopPress(); delete (row ?? document.querySelector<HTMLElement>('[data-pressing]'))?.dataset.pressing }, [stopPress])
   useEffect(() => () => { stopPress() }, [stopPress])
+  // A row without any focusable child (e.g. no link) becomes its own tab stop so Shift+F10 / ContextMenu stay reachable.
+  const rowElement = useRef<HTMLElement | null>(null)
+  const enabled = config !== null
+  useEffect(() => {
+    const row = rowElement.current
+    if (!row || !enabled) return
+    if (row.querySelector(FOCUSABLE_CHILD)) row.removeAttribute('tabindex')
+    else row.setAttribute('tabindex', '0')
+  })
 
   const fire = useCallback(() => {
     const current = press.current
@@ -169,8 +183,8 @@ export function useRowMenu(config: RowMenuConfig | null): { rowProps: Record<str
   }
 
   return {
-    rowProps: { onContextMenu, onPointerDown, onPointerMove, onPointerUp: onPointerEnd, onPointerCancel: onPointerEnd, onKeyDown,
+    rowProps: { ref: rowElement, onContextMenu, onPointerDown, onPointerMove, onPointerUp: onPointerEnd, onPointerCancel: onPointerEnd, onKeyDown,
       'aria-haspopup': 'menu', 'aria-keyshortcuts': 'Shift+F10' },
-    children: open && <RowActionMenu key={`${open.anchor.x}:${open.anchor.y}`} label={config.label} items={config.items} anchor={open.anchor} onClose={close} />,
+    children: open && <RowActionMenu key={`${open.anchor.x}:${open.anchor.y}`} label={config.label} items={config.items} anchor={open.anchor} host={open.host} onClose={close} />,
   }
 }

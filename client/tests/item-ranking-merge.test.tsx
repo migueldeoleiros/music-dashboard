@@ -84,7 +84,7 @@ it('success: bumps the data epoch, invalidates queries (not refresh), announces,
   expect(screen.queryByRole('menu')).toBeNull()
   expect(document.querySelector('dialog[open]')).toBeNull()
   // source row is still listed in this static test, so after the give-up delay focus goes to the target row's
-  // primary focusable; these ranking rows have no link, so it falls back to the list container
+  // primary focusable; these ranking rows have no link, so the row itself (its own tab stop) takes it
   await act(async () => { await new Promise(resolve => setTimeout(resolve, 2700)) })
-  expect(document.activeElement).toBe(document.querySelector('[data-item-list]'))
+  expect(document.activeElement?.getAttribute('data-item-key')).toBe(target.key)
 }, 10000)

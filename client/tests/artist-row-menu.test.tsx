@@ -88,3 +88,18 @@ it('Merge opens the artist dialog for that row, re-previews, commits once and bu
   expect(urls.filter(url => url.startsWith('POST'))).toHaveLength(1)
   await waitFor(() => expect(document.querySelector('.merge-toast')?.textContent).toMatch(/^Merged ‘Justice’/))
 })
+
+it('a row without any focusable child becomes its own tab stop and opens the menu with Shift+F10; rows with a link do not', () => {
+  show()
+  const [withLink, , noLink] = rows()
+  expect(withLink.hasAttribute('tabindex')).toBe(false)
+  expect(noLink.getAttribute('tabindex')).toBe('0')
+  expect(noLink.querySelector('button')).toBeNull()
+  noLink.focus()
+  expect(document.activeElement).toBe(noLink)
+  fireEvent.keyDown(noLink, { key: 'F10', shiftKey: true })
+  expect(screen.getByRole('menu', { name: 'Artist actions' })).toBeTruthy()
+  fireEvent.keyDown(document.activeElement!, { key: 'Escape' })
+  expect(screen.queryByRole('menu')).toBeNull()
+  expect(document.activeElement).toBe(noLink)
+})

@@ -59,6 +59,8 @@ body:has(.floating-nav) .app { padding-top: calc(max(.75rem, env(safe-area-inset
 /* Song/album row menus (contracts/entity-merge-songs-albums.md §11.2-11.3, §16.7). */
 .entity-row { position: relative; }
 /* No visible opener (Q8): menu via right-click, long-press or Shift+F10 / ContextMenu. */
+/* A row that became its own tab stop (no focusable child): inset focus ring, no opener. */
+.entity-row[tabindex="0"]:focus-visible { outline-offset: -2px; }
 /* Touch long-press: no native callout/selection while the finger is down (cleared on release). */
 [data-pressing] { -webkit-touch-callout: none; user-select: none; -webkit-user-select: none; }
 .action-menu-list.row-action-menu { position: fixed; top: 0; left: 0; right: auto; z-index: 60; }

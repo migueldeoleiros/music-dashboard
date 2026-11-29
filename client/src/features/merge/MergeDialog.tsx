@@ -279,7 +279,7 @@ function ConfirmStep({ id, kind, acknowledged, setAcknowledged, retrying, step, 
       <section aria-label="Source: merged away"><h3>Merged away</h3><strong>{source.label}</strong><IdentityDetails identity={source} plays={false} /></section>
       <section aria-label="Target: kept"><h3>Kept</h3><strong>{target.label}</strong><IdentityDetails identity={target} plays={false} /></section>
     </div>
-    <p className="entity-secondary">{data.impact.listens_source} + {data.impact.listens_target} listens</p>
+    <p className="entity-secondary">{data.impact.listens_source} + {data.impact.listens_target} listens{'listens_with_both' in data.impact && data.impact.listens_with_both > 0 && ` · ${data.impact.listens_with_both} shared, counted once`}</p>
     {kind === 'artist'
       ? data.warnings.length > 0 && <ul role="alert">{data.warnings.map(warning => <li key={warning.code}>{warning.message}</li>)}</ul>
       : <ItemWarnings data={data as ItemMergePreview} conflict={conflict} acknowledged={acknowledged === data.preview_token} setAcknowledged={value => setAcknowledged(value ? data.preview_token : null)} />}
