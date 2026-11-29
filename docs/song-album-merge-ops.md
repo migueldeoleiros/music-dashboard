@@ -81,14 +81,15 @@ downgrade FAILS CLOSED; move or drop it deliberately. Neither archive is readabl
 
 ## Performance gates
 
-| gate | budget | evidence |
+| gate | budget | evidence (100k synthetic listens, 5k albums / 10k songs, one shared dev host, JIT off in writers) |
 | --- | --- | --- |
-| song/album backfill (per 2000-key batch) | _not measured at scale_ | not measured (only synthetic small sets) |
-| `refresh-projection` full run | _not measured at scale_ | ~0.02 s on a 10-listen DB with JIT off; 100k-listen timing NOT measured |
-| `separate` / `undo` transaction | _not measured at scale_ | functional only |
-| `verify --separations` | _not measured at scale_ | functional only |
-| reader overhead, empty rule set | 0 (baseline SQL text unchanged) | parity test vs main `5e6832e` (additive `action` only); +2% gate not timed |
-| candidates p95 at 200k atoms | < 150 ms | 147.7 ms (synthetic, see query-plans doc); worst case 163 ms |
+| song/album backfill (`backfill-index --restart`, 2000-key batches) | one-off, resumable | album 107 s, song 159 s total (about 35 s per 2000-key batch). Writers keep running between batches |
+| `refresh-projection` full run | one-off / once per sync run when a bulk batch deferred it | album 21 s, song 14 s; `ensure_fresh` of both after a 5000-listen import: 52 s |
+| `separate` / `undo` transaction | interactive | 0.3 s each (process start included) |
+| `verify --separations` | interactive | 2.0 s |
+| reader overhead, empty rule set | <= +2% | 10 interleaved runs main `5e6832e` vs HEAD (cold 100,030 listens, medians): rankings/artists -0.2%, rankings/albums +0.5%, rankings/tracks -0.3%, evolution/artists -1.0%, evolution/genres -0.7%, pies/genres -0.7%, heatmap -0.8%, health -1.5% (SQL text unchanged when no song/album rules or map exist) |
+| candidates p95 at 200k atoms | < 150 ms | 114-120 ms (synthetic, worst case `scope=all` prefix matching 11k atoms 128 ms); fuzzy plan index-only, 3.5-38 ms |
+| writer sync-hook overhead (ingest, 100k-listen DB) | none stated | median 10 / 100 / 1000-listen batch: baseline 48 / 95 / 1142 ms, HEAD 400 / 626 / 4141 ms. 5000-listen bulk batch: 10.9 s (above 3000 touched atoms the projection refresh is deferred to `ensure_fresh`, which the sync worker runs once per run) |
 
 ## Grants matrix
 

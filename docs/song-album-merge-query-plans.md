@@ -9,7 +9,33 @@ shared dev host with synthetic data only (never md-live). They are smoke evidenc
 `entity_effective_map` (song/album) nor `entity_separation_rules` has rows. No CTE or join is added,
 so ranking cost equals baseline by construction. Output parity with main `5e6832e` is asserted by
 `tests/integration/test_item_readers.py` (differences: the additive `action` field only).
-The +2% timing gate was **not measured**.
+
+Timing (same host, same container, separate DBs, 10 interleaved runs, 100,030 listens, cold, all-time,
+medians in ms, `test_representative_cold_alltime_and_health_load` extended with tracks/artists evolution):
+
+| family | main 5e6832e | HEAD | delta |
+| --- | --- | --- | --- |
+| rankings/artists | 4642.8 | 4634.1 | -0.2% |
+| rankings/albums | 4272.8 | 4295.5 | +0.5% |
+| rankings/tracks | 3603.9 | 3593.8 | -0.3% |
+| evolution/artists | 3844.0 | 3805.1 | -1.0% |
+| pies/genres | 4472.1 | 4440.8 | -0.7% |
+| evolution/genres | 7302.0 | 7249.0 | -0.7% |
+| heatmap | 2401.4 | 2382.5 | -0.8% |
+| health | 4311.4 | 4247.2 | -1.5% |
+
+Gate (<= +2%) passes. A first 5-run batch showed rankings/albums +2.4% at the median with overlapping
+ranges; 10 runs with the order swapped give +0.5% (mean +0.9%): run-to-run noise.
+
+## Writers (sync hooks)
+
+The projection writer reuses the reader statement (`COMMON_MAPPED`) scoped to the touched listens. The
+planner assumes ~10k selected rows, so hash joins scanned all of `listen_artists` per batch; the
+incremental path sets `enable_hashjoin = off` (transaction-local, restored) and joins the position-0
+credit with a `LATERAL ... LIMIT 1` probe (10 listens: 1000+ ms -> 400 ms, 1000 listens: 15 s -> 4 s).
+Batches touching more than `FULL_THRESHOLD` (3000) atoms no longer run a full refresh per batch: they
+clear `projection_ready` and the sync worker runs `ensure_fresh` once per run (readers use the manual
+map only, and candidates answer `search_unavailable`, until then).
 
 ## Candidates (`IdentitySearch.search_items_in`)
 
@@ -25,15 +51,21 @@ Dataset: 200,000 song atoms in `entity_identity_index`, matching words (field 0)
 | `title 9` | artist | 16.4 ms | 20.9 ms |
 | `title 9` | all | 147.6 ms | 163.5 ms |
 
-Overall p50 10.7 ms, **p95 147.7 ms** (gate 150 ms), max 163.5 ms. The only slow case is a prefix that
-matches ~11k atoms with `scope=all`: the rank-by-listens sort runs over every match before the
-200-row cap. Real queries are far more selective. No gate headroom on that worst case; a future
-mitigation is a bounded first pass (cap before the projection join) or a partial index per class.
+The table above is the first measurement (p95 147.7 ms, worst case 163.5 ms). `rows0` re-joined
+`entity_row_projection` although `rows00` already carries it (`unresolved` is that join's NULL test);
+removing the join leaves results identical and gives **p50 10.4 ms, p95 114-120 ms, max 128-130 ms**
+(`title 9`, `scope=all`, ~11k matching atoms: 164 -> ~120 ms). The remaining cost is the per-root
+window over every match before the 200-row cap; capping earlier would change which aliases survive the
+`ALIASES_PER_ROOT` rule, so it is not done.
+
+Fuzzy mode (pg_trgm GIN index `ix_entity_identity_index_fold_trgm`, varied 200k folds, `a1b2c3 4f5e6d`
+and `3f2 a`): bitmap index scans only, no seq scan of `entity_identity_index`, 3.5 ms and 38 ms
+(`test_item_perf_gate.py`, `MD_PERF=1`). On a degenerate fold set where every title shares trigrams
+(`title N wordM`) the `%` branch passes ~200k candidates and takes 280-900 ms; real titles do not.
 `tests/integration/test_item_index_projection.py` asserts the prefix-mode plans never touch
-`listens` / `listen_artists` (fuzzy mode is not plan-checked).
+`listens` / `listen_artists`.
 
 ## Not measured
 
-- 100k-listen cold timing vs baseline on the same host.
-- Writer overhead of the sync hooks at production batch size.
-- `entity_projection_apply` on a large cluster set.
+- Fuzzy mode on real (non-synthetic) title distributions.
+- Multi-user write contention beyond the serialized-writer tests.
