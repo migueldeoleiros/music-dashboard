@@ -503,7 +503,7 @@ rows00 AS (
    WHERE i.listens > 0 {scope}
 ),
 rows0 AS (
-  SELECT r.* FROM rows00 r JOIN entity_row_projection p ON p.entity_type = :t AND p.atom = r.key
+  SELECT r.* FROM rows00 r
    WHERE NOT r.unresolved {exclusion.replace("p.row_key", "r.root")}
 ),
 rows1 AS (SELECT r.* FROM rows0 r WHERE true {fuzzy_gate}),
