@@ -8,14 +8,16 @@ function years(first: number | null, last: number | null): string | null {
   return first === last || last === null ? String(first) : first === null ? String(last) : `${first}–${last}`
 }
 
-/** Disambiguating facts for one identity (candidate or preview side). Plain text rows, no inference. */
-export function IdentityDetails({ identity }: { identity: MergeCandidate | MergeIdentity | ItemMergeCandidate | ItemMergeIdentity }) {
-  if ('track_count' in identity) return <ItemDetails identity={identity} />
+type Identity = MergeCandidate | MergeIdentity | ItemMergeCandidate | ItemMergeIdentity
+
+/** Disambiguating facts for one identity (candidate or preview side). Plain text rows, no inference. `plays={false}` omits the play count (confirm step shows one combined line). */
+export function IdentityDetails({ identity, plays = true }: { identity: Identity; plays?: boolean }) {
+  if ('track_count' in identity) return <ItemDetails identity={identity} plays={plays} />
   const alias = 'matched_alias' in identity ? identity.matched_alias : null
   const members = 'members' in identity ? identity.members.filter(member => member.key !== identity.key) : []
   const span = years(identity.first_year, identity.last_year)
   return <span className="merge-facts">
-    <span>{identity.kind === 'mbid' ? 'MusicBrainz artist' : 'Name only (no MusicBrainz ID)'} · {number.format(identity.listens)} plays{span && ` · ${span}`}</span>
+    <span>{[identity.kind === 'mbid' ? 'MusicBrainz artist' : 'Name only (no MusicBrainz ID)', plays ? `${number.format(identity.listens)} plays` : null, span].filter(Boolean).join(' · ')}</span>
     {identity.mbid && <span className="merge-mbid">MBID <code>{identity.mbid}</code></span>}
     {alias && <span>Matched alias “{alias}”</span>}
     {identity.alternate_labels.length > 0 && <span>Also credited as {identity.alternate_labels.map(label => `“${label}”`).join(', ')}</span>}
@@ -29,14 +31,14 @@ export function IdentityDetails({ identity }: { identity: MergeCandidate | Merge
 const minutes = (ms: number) => `${Math.floor(ms / 60000)}:${String(Math.round(ms / 1000) % 60).padStart(2, '0')}`
 
 /** Song/album facts (§7.3): artists, album, years, track count / length, merged alternates. */
-function ItemDetails({ identity }: { identity: ItemMergeCandidate | ItemMergeIdentity }) {
+function ItemDetails({ identity, plays }: { identity: ItemMergeCandidate | ItemMergeIdentity; plays: boolean }) {
   const alias = 'matched_alias' in identity ? identity.matched_alias : null
   const members = 'members' in identity ? identity.members.filter(member => member.key !== identity.key) : []
   const span = years(identity.first_year, identity.last_year)
   const facts = [identity.artists.join(', '), identity.album, span, identity.track_count !== null ? `${identity.track_count} tracks` : null, identity.duration_ms !== null ? minutes(identity.duration_ms) : null].filter(Boolean)
   return <span className="merge-facts">
     {facts.length > 0 && <span>{facts.join(' · ')}</span>}
-    <span>{identity.kind === 'mbid' ? 'MusicBrainz ID' : 'Name only (no MusicBrainz ID)'} · {number.format(identity.listens)} plays</span>
+    <span>{identity.kind === 'mbid' ? 'MusicBrainz ID' : 'Name only (no MusicBrainz ID)'}{plays && ` · ${number.format(identity.listens)} plays`}</span>
     {identity.mbid && <span className="merge-mbid">MBID <code>{identity.mbid}</code></span>}
     {alias && <span>Matched alias “{alias}”</span>}
     {identity.alternate_labels.length > 0 && <span>Also titled {identity.alternate_labels.map(label => `“${label}”`).join(', ')}</span>}

@@ -85,7 +85,7 @@ it('reports prefix mode, empty and unavailable search states', async () => {
   show()
   vi.mocked(fetch).mockImplementation(async () => respond('candidates_prefix_mode'))
   fireEvent.change(screen.getByLabelText('Search artists'), { target: { value: 'daft' } })
-  await screen.findByText(/Fuzzy matching is unavailable/)
+  await screen.findByText(/Fuzzy search is off: showing prefix matches only\./)
   vi.mocked(fetch).mockImplementation(async () => respond('candidates_empty'))
   fireEvent.change(screen.getByLabelText('Search artists'), { target: { value: 'zzz' } })
   await waitFor(() => expect(screen.getByRole('status').textContent).toBe('No matching artists.'))
@@ -108,6 +108,7 @@ it('shows explicit source → target confirmation with real name/image previews,
   expect(within(image).getByRole('img', { name: 'Daft Punk image' })).toBeTruthy()
   expect(within(image).getByText('No image')).toBeTruthy()
   expect(screen.getByText(/^\d+ \+ \d+ listens$/)).toBeTruthy()
+  expect(document.querySelector('.merge-sides')!.textContent).not.toMatch(/plays/)
   expect(posts()).toHaveLength(0)
 })
 

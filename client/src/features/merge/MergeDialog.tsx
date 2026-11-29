@@ -234,7 +234,7 @@ function SearchStep({ id, kind, allArtists, setAllArtists, query, setQuery, term
     <SearchField id={`${id}-q`} label={copy[kind].search} autoFocus maxLength={100} value={query} onValueChange={setQuery} aria-describedby={`${id}-status`} />
     {kind !== 'artist' && <label className="merge-scope"><input type="checkbox" checked={allArtists} onChange={event => setAllArtists(event.target.checked)} /><span>Search all artists</span></label>}
     <p id={`${id}-status`} role="status" aria-live="polite" className={status ? 'entity-secondary' : 'sr-only'}>{status}</p>
-    {data?.search_mode === 'prefix' && !waiting && <p className="entity-secondary">Fuzzy matching is unavailable; only names that start with your words are found.</p>}
+    {data?.search_mode === 'prefix' && !waiting && <p className="entity-secondary">Fuzzy search is off: showing prefix matches only.</p>}
     {candidates?.status === 'error' && !waiting && <p role="alert" className="error">{searchMessage(kind, candidates.error)} <button type="button" onClick={retry}>Retry</button></p>}
     {data && !waiting && <ul className="merge-candidates">{data.items.map((item, index) => <li key={item.key}>
       <button type="button" className="merge-candidate" aria-labelledby={`${id}-n-${index}`} aria-describedby={`${id}-d-${index}`} onClick={() => choose(item)}>
@@ -276,8 +276,8 @@ function ConfirmStep({ id, kind, acknowledged, setAcknowledged, retrying, step, 
   return <>
     <p id={`${id}-summary`} className="sr-only">Merge “{source.label}” into “{target.label}”</p>
     <div className="merge-sides">
-      <section aria-label="Source: merged away"><h3>Merged away</h3><strong>{source.label}</strong><IdentityDetails identity={source} /></section>
-      <section aria-label="Target: kept"><h3>Kept</h3><strong>{target.label}</strong><IdentityDetails identity={target} /></section>
+      <section aria-label="Source: merged away"><h3>Merged away</h3><strong>{source.label}</strong><IdentityDetails identity={source} plays={false} /></section>
+      <section aria-label="Target: kept"><h3>Kept</h3><strong>{target.label}</strong><IdentityDetails identity={target} plays={false} /></section>
     </div>
     <p className="entity-secondary">{data.impact.listens_source} + {data.impact.listens_target} listens</p>
     {kind === 'artist'
