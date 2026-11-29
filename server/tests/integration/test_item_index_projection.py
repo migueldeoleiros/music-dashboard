@@ -630,3 +630,30 @@ def test_candidates_plan_never_scans_listens(db):
             }
             plan = "\n".join(r[0] for r in c.execute(stmt, params))
             assert not re.search(r"on (public\.)?(listens|listen_artists)\b", plan), plan
+
+
+def test_oversize_incremental_batch_defers_then_ensure_fresh(db, monkeypatch):
+    seed_basic(db)
+    monkeypatch.setattr(item_projection, "FULL_THRESHOLD", 1)  # any 2-atom scope is "bulk"
+    with db.begin() as c:
+        lids = [
+            listen(c, "Bulk One", "Bulk Artist", "Bulk Album"),
+            listen(c, "Bulk Two", "Bulk Artist", "Bulk Album Two"),
+        ]
+        for t in TYPES:
+            identity_index.add(c, "SELECT unnest(CAST(:l AS bigint[]))", {"l": lids}, t)
+            out = item_projection.refresh(c, t, lids)
+            assert out["mode"] == "deferred", (t, out)
+    with db.connect() as c:
+        ready = {
+            r.entity_type: r.projection_ready
+            for r in c.execute(text("SELECT entity_type,projection_ready FROM entity_search_state"))
+        }
+    assert ready["song"] is False and ready["album"] is False
+    monkeypatch.setattr(item_projection, "FULL_THRESHOLD", 3000)
+    with db.begin() as c:
+        assert item_projection.ensure_fresh(c) == {"song": "refreshed", "album": "refreshed"}
+        n = c.execute(
+            text("SELECT count(*) FROM entity_row_projection WHERE atom LIKE 'name:[%bulk%'")
+        ).scalar_one()
+    assert n >= 4  # both song atoms + both album atoms present after the deferred refresh
