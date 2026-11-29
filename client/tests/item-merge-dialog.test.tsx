@@ -182,3 +182,16 @@ it('unavailable/network failures offer Check result with the identical body (inc
   await waitFor(() => expect(onMerged).toHaveBeenCalledOnce())
   expect(posts()[1].body).toEqual(posts()[0].body)
 })
+
+it('truncated candidates show a visible "more available: refine your search" status', async () => {
+  vi.mocked(fetch).mockImplementation(async (input: string | URL | Request) => {
+    const url = String(input)
+    if (url.includes('/candidates')) return itemRespond('songs_candidates', body => { (body as { truncated: boolean }).truncated = true })
+    return itemRespond('songs_preview')
+  })
+  show('song')
+  fireEvent.change(screen.getByLabelText('Search songs'), { target: { value: 'one more' } })
+  const status = await screen.findByText(/more available: refine your search/)
+  expect(status.getAttribute('role')).toBe('status')
+  expect(status.className).not.toContain('sr-only')
+})
