@@ -666,7 +666,7 @@ rejoin is introduced by any automatic rule. `separate --undo-conflicting` undoes
 merge ops **on the forest path between the two atoms' row keys** (listed before execution).
 16.3 **Definer authority (replaces §9.2 signature).** `entity_item_merge_commit(p_type text, p_source
 text, p_target text, p_idem uuid, p_expected_version bigint, p_token_ok boolean, p_name_from text,
-p_image_from text, p_override_ids bigint[])` — **no caller-supplied atom arrays.** The function
+p_image_from text, p_override_ids bigint[], p_override_match boolean DEFAULT true)` — **no caller-supplied atom arrays.** (Round-2 review: `p_override_match` is the server's verdict that the override set equals the verified token's `sp`; the definer applies it after replay and version checks, §16.5. The prospective conflict set comes from the projection the commit itself writes: the definer inserts the op, rebuilds, and requires every active separation inside the resulting group to be acknowledged; preview calls `entity_item_merge_prospect(type, source, target)`, which simulates that in a sub-transaction it always rolls back.) The function
 derives membership itself with `public.entity_group_atoms(type, root, cap)` (definer reads `listens`/
 index under the locked snapshot, bounded by the same caps), permits only `song|album`, validates
 `p_override_ids` against active **same-type** separations, and ignores/rejects others. Only
