@@ -38,7 +38,7 @@ export function RowActionMenu({ label, items, anchor, initialFocus, onClose, hos
     return () => { window.removeEventListener('scroll', dismiss, { capture: true }); window.removeEventListener('resize', dismiss) }
   }, [onClose])
   return createPortal(
-    <MenuList id={id} label={label} items={items} onClose={onClose} initialFocus={initialFocus} listRef={place} className="row-action-menu" style={{ visibility: 'hidden' }} />,
+    <MenuList id={id} label={label} items={items} onClose={onClose} initialFocus={initialFocus} listRef={place} tabRestoresFocus className="row-action-menu" style={{ visibility: 'hidden' }} />,
     host ?? document.body,
   )
 }

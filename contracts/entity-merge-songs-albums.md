@@ -722,7 +722,7 @@ element that was focused when the menu opened, else the row's first link, else (
 the list container (`tabIndex=-1`). Tests drive real Tab order and touch cancel/scroll, not only dispatched
 shortcuts. A row with no focusable child becomes its own tab stop (`tabindex=0`, focus ring, still no button) and is
 the focus target. Escape belongs to the topmost layer (row menu, then native merge/unlock dialog, then a country sheet);
-the menu mounts inside a modal sheet's subtree when opened from it.
+the menu mounts inside a modal sheet's subtree when opened from it; Tab closes the row menu and keeps focus on the restore target.
 16.7a **Artist rows (extension).** Artist rows in artist lists (dashboard artist ranking incl. hero, origin-map
 country artist list) use the same row menu ("Artist actions": Merge, Search on YouTube Music = artist URL
 builder). Merge opens the existing artist `MergeDialog` with the row's key as source when it is a reliable

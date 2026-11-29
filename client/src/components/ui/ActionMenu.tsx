@@ -40,10 +40,12 @@ export type MenuListProps = {
   className?: string
   style?: CSSProperties
   listRef?: (node: HTMLDivElement | null) => void
+  /** Tab closes the menu and returns focus to the caller's restore target instead of letting focus move on (row menus: the menu is detached from the row's tab order and may sit at the end of a modal). */
+  tabRestoresFocus?: boolean
 }
 
 /** The `role="menu"` list with all keyboard behaviour; shared by the trigger menu and the row (contextual) menu. */
-export function MenuList({ id, label, items, onClose, initialFocus = 'first', insideRef, className = '', style, listRef }: MenuListProps) {
+export function MenuList({ id, label, items, onClose, initialFocus = 'first', insideRef, className = '', style, listRef, tabRestoresFocus }: MenuListProps) {
   const own = useRef<HTMLDivElement>(null)
   const entries = useRef<Array<HTMLElement | null>>([])
   const close = useRef(onClose)
@@ -77,7 +79,8 @@ export function MenuList({ id, label, items, onClose, initialFocus = 'first', in
       case 'End': return move(list.length - 1)
       case 'Escape': event.preventDefault(); event.stopPropagation(); return onClose(true)
       // Let focus move natively first, then dismiss.
-      case 'Tab': window.setTimeout(() => close.current(false), 0); return
+      case 'Tab': if (tabRestoresFocus) { event.preventDefault(); return onClose(true) }
+        window.setTimeout(() => close.current(false), 0); return
       case ' ': if (document.activeElement instanceof HTMLAnchorElement) { event.preventDefault(); document.activeElement.click() }
     }
   }

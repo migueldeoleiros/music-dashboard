@@ -103,3 +103,13 @@ it('a row without any focusable child becomes its own tab stop and opens the men
   expect(screen.queryByRole('menu')).toBeNull()
   expect(document.activeElement).toBe(noLink)
 })
+
+it('Tab from the row menu closes it and keeps focus on the row link (never drops to the body)', () => {
+  show()
+  const link = rows()[1].querySelector('a')!
+  link.focus()
+  fireEvent.keyDown(link, { key: 'F10', shiftKey: true })
+  fireEvent.keyDown(document.activeElement!, { key: 'Tab' })
+  expect(screen.queryByRole('menu')).toBeNull()
+  expect(document.activeElement).toBe(link)
+})
