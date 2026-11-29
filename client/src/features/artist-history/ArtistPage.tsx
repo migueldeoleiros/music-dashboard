@@ -131,8 +131,8 @@ export function ArtistPage({ artistKey }: { artistKey: string }) {
     {artist && <>
       <header className="artist-profile"><EntityImage src={artist.image_url} label={artist.label} size="hero" decorative /><div><h1>{artist.label}</h1><p className="artist-total">{formatMetric(artist.total_listens, metric)}{metric === 'listens' && <> <span>listens</span></>}</p>{artist.genres.length > 0 && <p className="entity-secondary">{artist.genres.join(' · ')}</p>}</div>
         <ActionMenu className="artist-actions" label="Artist actions" items={[
-          { kind: 'button', label: 'Merge…', onSelect: () => { setMerged(null); setMerging(artist.key) } },
-          { kind: 'link', label: 'Search on YouTube Music', href: ytMusicSearchUrl(artist.label) },
+          { kind: 'button', label: 'Merge', onSelect: () => { setMerged(null); setMerging(artist.key) } },
+          { kind: 'link', label: 'Search', hint: 'Search on YouTube Music', href: ytMusicSearchUrl(artist.label) },
         ]} />
       </header>
       <Heatmap key={`heatmap-${canonicalKey}`} artistKey={canonicalKey} />

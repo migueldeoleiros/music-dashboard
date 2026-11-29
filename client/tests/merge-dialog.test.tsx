@@ -36,7 +36,7 @@ function show() {
   render(<EditorAuthProvider><button type="button">Merge…</button><MergeDialog source={SOURCE} onClose={onClose} onMerged={onMerged} /></EditorAuthProvider>)
 }
 async function search(text = 'daft') {
-  fireEvent.change(screen.getByLabelText('Find the artist to keep'), { target: { value: text } })
+  fireEvent.change(screen.getByLabelText('Search artists'), { target: { value: text } })
   return screen.findByRole('button', { name: 'Daft Punk' })
 }
 async function toConfirm() {
@@ -54,7 +54,7 @@ it('has an accessible name, searches only after a debounce with ≥2 chars, and 
   vi.useFakeTimers({ shouldAdvanceTime: true })
   show()
   expect(screen.getByRole('dialog', { name: 'Merge artist' })).toBeTruthy()
-  const input = screen.getByLabelText('Find the artist to keep') as HTMLInputElement
+  const input = screen.getByLabelText('Search artists') as HTMLInputElement
   expect(document.activeElement).toBe(input)
   expect(input.maxLength).toBe(100)
   for (const text of ['d', 'da', 'daf', 'daft']) fireEvent.change(input, { target: { value: text } })
@@ -74,19 +74,20 @@ it('has an accessible name, searches only after a debounce with ≥2 chars, and 
   expect(live.getByText(/FR · electronic, house, disco/)).toBeTruthy()
   expect(screen.getByRole('status').textContent).toMatch(/3 matches/)
   fireEvent.change(input, { target: { value: 'x' } })
-  await waitFor(() => expect(screen.getByRole('status').textContent).toMatch(/at least 2/))
+  // Below the minimum there is no hint copy: the status region is hidden.
+  await waitFor(() => expect(screen.queryByRole('status')).toBeNull())
 })
 
 it('reports prefix mode, empty and unavailable search states', async () => {
   show()
   vi.mocked(fetch).mockImplementation(async () => respond('candidates_prefix_mode'))
-  fireEvent.change(screen.getByLabelText('Find the artist to keep'), { target: { value: 'daft' } })
+  fireEvent.change(screen.getByLabelText('Search artists'), { target: { value: 'daft' } })
   await screen.findByText(/Fuzzy matching is unavailable/)
   vi.mocked(fetch).mockImplementation(async () => respond('candidates_empty'))
-  fireEvent.change(screen.getByLabelText('Find the artist to keep'), { target: { value: 'zzz' } })
+  fireEvent.change(screen.getByLabelText('Search artists'), { target: { value: 'zzz' } })
   await waitFor(() => expect(screen.getByRole('status').textContent).toBe('No matching artists.'))
   vi.mocked(fetch).mockImplementation(async () => respond('candidates_search_unavailable'))
-  fireEvent.change(screen.getByLabelText('Find the artist to keep'), { target: { value: 'qqq' } })
+  fireEvent.change(screen.getByLabelText('Search artists'), { target: { value: 'qqq' } })
   expect((await screen.findByRole('alert')).textContent).toMatch(/not available/)
 })
 
@@ -95,8 +96,7 @@ it('shows explicit source → target confirmation with real name/image previews,
   expect(gets('/preview')).toHaveLength(1)
   expect(new URL(gets('/preview')[0].url, 'http://x').searchParams.get('target_key')).toBe(TARGET_KEY)
   const summary = document.querySelector('[id$="-summary"]')!.textContent!
-  expect(summary).toMatch(/Daft Punk → Daft Punk/)
-  expect(summary).toMatch(/Merge “Daft Punk” into “Daft Punk”/)
+  expect(summary).toMatch(/“Daft Punk” will be merged into “Daft Punk”/)
   const name = screen.getByRole('group', { name: 'Show name from' })
   const image = screen.getByRole('group', { name: 'Show image from' })
   expect((within(name).getByRole('radio', { name: /Target/ }) as HTMLInputElement).checked).toBe(true)
@@ -206,7 +206,7 @@ it.each([['cycle', /loop/], ['target_not_canonical', /merged into another artist
   await toConfirm()
   click()
   expect((await screen.findByRole('alert')).textContent).toMatch(message)
-  expect(screen.getByLabelText('Find the artist to keep')).toBeTruthy()
+  expect(screen.getByLabelText('Search artists')).toBeTruthy()
   expect(posts()).toHaveLength(1)
 })
 

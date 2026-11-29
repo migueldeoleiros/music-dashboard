@@ -155,7 +155,7 @@ export function MergeDialog({ source, onClose, onMerged }: Props) {
     <div className="custom-range">
       <h2 id={`${id}-title`}>Merge artist</h2>
       {notice && <p role="alert" className="notice">{notice}</p>}
-      {step.name === 'search' && <SearchStep id={id} source={source} query={query} setQuery={setQuery} term={term} candidates={candidates}
+      {step.name === 'search' && <SearchStep id={id} query={query} setQuery={setQuery} term={term} candidates={candidates}
         retry={() => setSearchNonce(value => value + 1)} choose={choose} close={close} />}
       {step.name === 'blocked' && <div className="custom-actions"><button type="button" onClick={close}>Close</button></div>}
       {step.name === 'confirm' && (frozen
@@ -168,25 +168,22 @@ export function MergeDialog({ source, onClose, onMerged }: Props) {
 }
 
 type SearchProps = {
-  id: string; source: Entity; query: string; setQuery: (value: string) => void; term: string
+  id: string; query: string; setQuery: (value: string) => void; term: string
   candidates: ReturnType<typeof useLoad<Awaited<ReturnType<typeof searchMergeCandidates>>>>
   retry: () => void; choose: (candidate: MergeCandidate) => void; close: () => void
 }
 
-function SearchStep({ id, source, query, setQuery, term, candidates, retry, choose, close }: SearchProps) {
+function SearchStep({ id, query, setQuery, term, candidates, retry, choose, close }: SearchProps) {
   const waiting = query.trim() !== term || candidates?.status === 'loading'
   const data = candidates?.status === 'ready' ? candidates.data : null
   let status = ''
-  if (term.length < MIN_QUERY) status = `Type at least ${MIN_QUERY} characters.`
-  else if (waiting) status = 'Searching…'
-  else if (data) status = data.items.length ? `${data.items.length} ${data.items.length === 1 ? 'match' : 'matches'}${data.truncated ? ', more available: refine your search' : ''}.` : 'No matching artists.'
+  if (term.length >= MIN_QUERY && waiting) status = 'Searching…'
+  else if (term.length >= MIN_QUERY && data) status = data.items.length ? `${data.items.length} ${data.items.length === 1 ? 'match' : 'matches'}${data.truncated ? ', more available: refine your search' : ''}.` : 'No matching artists.'
   return <>
-    <p>Choose the artist to keep. <strong>{source.label}</strong> will be merged into it.</p>
     <div className="unlock-field">
-      <label htmlFor={`${id}-q`}>Find the artist to keep</label>
-      <input id={`${id}-q`} type="search" autoFocus maxLength={100} autoComplete="off" value={query} onChange={event => setQuery(event.target.value)} aria-describedby={`${id}-status`} />
+      <input id={`${id}-q`} type="search" aria-label="Search artists" placeholder="Search artists" autoFocus maxLength={100} autoComplete="off" value={query} onChange={event => setQuery(event.target.value)} aria-describedby={`${id}-status`} />
     </div>
-    <p id={`${id}-status`} role="status" aria-live="polite" className="entity-secondary">{status}</p>
+    <p id={`${id}-status`} role="status" aria-live="polite" className="entity-secondary" hidden={!status}>{status}</p>
     {data?.search_mode === 'prefix' && !waiting && <p className="entity-secondary">Fuzzy matching is unavailable; only names that start with your words are found.</p>}
     {candidates?.status === 'error' && !waiting && <p role="alert" className="error">{searchMessage(candidates.error)} <button type="button" onClick={retry}>Retry</button></p>}
     {data && !waiting && <ul className="merge-candidates">{data.items.map(item => <li key={item.key}>
@@ -224,12 +221,12 @@ function ConfirmStep({ id, step, preview, busy, nameFrom, imageFrom, setNameFrom
   }
   const { source, target } = data
   return <>
-    <p id={`${id}-summary`}><strong>{source.label}</strong> → <strong>{target.label}</strong>. Merge “{source.label}” into “{target.label}”: “{target.label}” stays the artist page, and links to “{source.label}” will open it. Your listening history is not changed, and only the server owner can undo this.</p>
+    <p id={`${id}-summary`} className="merge-summary">“{source.label}” will be merged into “{target.label}”. Listening history is not changed; only the server owner can undo this.</p>
     <div className="merge-sides">
-      <section aria-label="Source: merged away"><h3>Source (merged away)</h3><strong>{source.label}</strong><IdentityDetails identity={source} /></section>
-      <section aria-label="Target: kept"><h3>Target (kept)</h3><strong>{target.label}</strong><IdentityDetails identity={target} /></section>
+      <section aria-label="Source: merged away"><h3>Merged away</h3><strong>{source.label}</strong><IdentityDetails identity={source} /></section>
+      <section aria-label="Target: kept"><h3>Kept</h3><strong>{target.label}</strong><IdentityDetails identity={target} /></section>
     </div>
-    <p>{data.impact.listens_source} listens of the source join the target’s {data.impact.listens_target}{data.impact.listens_with_both > 0 && `; ${data.impact.listens_with_both} credit both and count once`}. The group will have {data.impact.group_size_after} identities.</p>
+    <p className="entity-secondary">{data.impact.listens_source} listens of the source join the target’s {data.impact.listens_target}{data.impact.listens_with_both > 0 && `; ${data.impact.listens_with_both} credit both and count once`}. The group will have {data.impact.group_size_after} identities.</p>
     {data.warnings.length > 0 && <ul role="alert">{data.warnings.map(warning => <li key={warning.code}>{warning.message}</li>)}</ul>}
     <fieldset className="merge-choice" disabled={working}>
       <legend>Show name from</legend>

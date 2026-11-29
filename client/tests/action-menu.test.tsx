@@ -7,8 +7,8 @@ afterEach(cleanup)
 const onMerge = vi.fn()
 function show() {
   render(<><button type="button">before</button><ActionMenu label="Artist actions" items={[
-    { kind: 'button', label: 'Merge…', onSelect: onMerge },
-    { kind: 'link', label: 'Search on YouTube Music', href: ytMusicSearchUrl('Daft Punk') },
+    { kind: 'button', label: 'Merge', onSelect: onMerge },
+    { kind: 'link', label: 'Search', hint: 'Search on YouTube Music', href: ytMusicSearchUrl('Daft Punk') },
   ]} /></>)
   return screen.getByRole('button', { name: 'Artist actions' })
 }
@@ -20,7 +20,7 @@ it('is a labelled menu button with both items and a safe public YouTube Music li
   fireEvent.click(trigger)
   expect(trigger.getAttribute('aria-expanded')).toBe('true')
   const items = screen.getAllByRole('menuitem')
-  expect(items.map(item => item.textContent)).toEqual(['Merge…', 'Search on YouTube Music'])
+  expect(items.map(item => item.textContent)).toEqual(['Merge', 'Search'])
   const link = items[1] as HTMLAnchorElement
   expect(link.getAttribute('href')).toBe('https://music.youtube.com/search?q=Daft%20Punk')
   expect(link.target).toBe('_blank')
@@ -65,7 +65,7 @@ it('Tab and outside press close the menu; selecting an item closes it, focuses t
   expect(screen.queryByRole('menu')).toBeNull()
   fireEvent.click(trigger)
   onMerge.mockImplementation(() => expect(document.activeElement).toBe(trigger))
-  fireEvent.click(screen.getByRole('menuitem', { name: 'Merge…' }))
+  fireEvent.click(screen.getByRole('menuitem', { name: 'Merge' }))
   expect(onMerge).toHaveBeenCalledOnce()
   expect(screen.queryByRole('menu')).toBeNull()
 })
@@ -79,4 +79,16 @@ it('Space activates a focused link item', () => {
   link.focus()
   fireEvent.keyDown(link, { key: ' ' })
   expect(spy).toHaveBeenCalled()
+})
+
+it('renders the more_vert icon (no text dots) and every item through the one shared item style', () => {
+  const trigger = show()
+  expect(trigger.textContent).toBe('')
+  expect(trigger.querySelector('svg.icon path')).toBeTruthy()
+  fireEvent.click(trigger)
+  const items = screen.getAllByRole('menuitem')
+  expect(items.map(item => item.tagName)).toEqual(['BUTTON', 'A'])
+  for (const item of items) expect(item.className).toBe('action-menu-item')
+  // Short visible label, full accessible name/tooltip.
+  expect(items[1].getAttribute('aria-label')).toBe('Search on YouTube Music')
 })

@@ -1,8 +1,21 @@
-import { useEffect, useId, useRef, useState, type KeyboardEvent } from 'react'
+import { useEffect, useId, useRef, useState, type KeyboardEvent, type Ref } from 'react'
+import { Icon } from './Icon'
 
 export type ActionMenuItem =
   | { kind: 'button'; label: string; onSelect: () => void }
-  | { kind: 'link'; label: string; href: string }
+  /** `hint` is the longer accessible name/tooltip when the visible label is short. */
+  | { kind: 'link'; label: string; href: string; hint?: string }
+
+type MenuItemProps = { item: ActionMenuItem; itemRef: Ref<HTMLElement>; onActivate: () => void }
+
+/** The only way a menu entry is rendered: every item shares the `.action-menu-item` style. */
+function MenuItem({ item, itemRef, onActivate }: MenuItemProps) {
+  if (item.kind === 'link') {
+    return <a role="menuitem" tabIndex={-1} className="action-menu-item" href={item.href} target="_blank" rel="noopener noreferrer"
+      aria-label={item.hint} title={item.hint} ref={itemRef as Ref<HTMLAnchorElement>} onClick={onActivate}>{item.label}</a>
+  }
+  return <button type="button" role="menuitem" tabIndex={-1} className="action-menu-item" ref={itemRef as Ref<HTMLButtonElement>} onClick={onActivate}>{item.label}</button>
+}
 
 export type ActionMenuProps = {
   /** Accessible name of the trigger, e.g. "Artist actions". */
@@ -62,16 +75,13 @@ export function ActionMenu({ label, items, className = '' }: ActionMenuProps) {
     <button ref={trigger} type="button" className="action-menu-trigger" aria-label={label} aria-haspopup="menu" aria-expanded={open}
       aria-controls={open ? `${id}-menu` : undefined}
       onClick={() => (open ? close(false) : openAt('first'))} onKeyDown={onTriggerKey}>
-      <span aria-hidden="true">⋯</span>
+      <Icon name="more_vert" />
     </button>
     {open && <div id={`${id}-menu`} role="menu" aria-label={label} className="action-menu-list" onKeyDown={onMenuKey}>
-      {items.map((item, index) => item.kind === 'link'
-        ? <a key={item.label} role="menuitem" tabIndex={-1} href={item.href} target="_blank" rel="noopener noreferrer"
-            ref={node => { entries.current[index] = node }} onClick={() => close(false)}>{item.label}</a>
-        : <button key={item.label} type="button" role="menuitem" tabIndex={-1}
-            ref={node => { entries.current[index] = node }}
-            // Focus returns to the trigger first so a dialog opened by the item restores focus there.
-            onClick={() => { close(true); item.onSelect() }}>{item.label}</button>)}
+      {items.map((item, index) => <MenuItem key={item.label} item={item}
+        itemRef={node => { entries.current[index] = node }}
+        // Focus returns to the trigger first so a dialog opened by an item restores focus there.
+        onActivate={() => { close(item.kind === 'button'); if (item.kind === 'button') item.onSelect() }} />)}
     </div>}
   </div>
 }

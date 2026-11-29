@@ -52,8 +52,8 @@ async function openMergeFromSource() {
   render(<AppProviders client={client}><App /></AppProviders>)
   await screen.findByRole('heading', { name: 'Daft Punk' })
   fireEvent.click(screen.getByRole('button', { name: 'Artist actions' }))
-  fireEvent.click(screen.getByRole('menuitem', { name: 'Merge…' }))
-  fireEvent.change(await screen.findByLabelText('Find the artist to keep'), { target: { value: 'daft' } })
+  fireEvent.click(screen.getByRole('menuitem', { name: 'Merge' }))
+  fireEvent.change(await screen.findByLabelText('Search artists'), { target: { value: 'daft' } })
   fireEvent.click(await screen.findByRole('button', { name: 'Daft Punk' }))
   await screen.findByRole('button', { name: 'Merge' })
 }
@@ -101,7 +101,7 @@ it('menu is always visible with Merge and a public YouTube Music item; locked us
   await screen.findByRole('heading', { name: 'Daft Punk' })
   fireEvent.click(screen.getByRole('button', { name: 'Artist actions' }))
   const items = screen.getAllByRole('menuitem')
-  expect(items.map(item => item.textContent)).toEqual(['Merge…', 'Search on YouTube Music'])
+  expect(items.map(item => item.textContent)).toEqual(['Merge', 'Search'])
   const link = items[1] as HTMLAnchorElement
   expect(link.href).toBe('https://music.youtube.com/search?q=Daft%20Punk')
   expect(link.rel).toBe('noopener noreferrer')
@@ -117,7 +117,7 @@ it('Escape on the merge dialog closes it and returns focus to the menu button', 
   await screen.findByRole('heading', { name: 'Daft Punk' })
   const trigger = screen.getByRole('button', { name: 'Artist actions' })
   fireEvent.click(trigger)
-  fireEvent.click(screen.getByRole('menuitem', { name: 'Merge…' }))
+  fireEvent.click(screen.getByRole('menuitem', { name: 'Merge' }))
   const dialog = await screen.findByRole('dialog', { name: 'Merge artist' })
   fireEvent(dialog, new Event('cancel', { cancelable: true }))
   await waitFor(() => expect(screen.queryByRole('dialog', { name: 'Merge artist' })).toBeNull())
