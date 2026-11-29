@@ -58,10 +58,11 @@ removing the join leaves results identical and gives **p50 10.4 ms, p95 114-120 
 window over every match before the 200-row cap; capping earlier would change which aliases survive the
 `ALIASES_PER_ROOT` rule, so it is not done.
 
-Fuzzy mode (pg_trgm GIN index `ix_entity_identity_index_fold_trgm`, varied 200k folds, `a1b2c3 4f5e6d`
-and `3f2 a`): bitmap index scans only, no seq scan of `entity_identity_index`, 3.5 ms and 38 ms
-(`test_item_perf_gate.py`, `MD_PERF=1`). On a degenerate fold set where every title shares trigrams
-(`title N wordM`) the `%` branch passes ~200k candidates and takes 280-900 ms; real titles do not.
+Fuzzy mode (pg_trgm GIN index `ix_entity_identity_index_fold_trgm`, 200k folds, created by
+`enable-search`): the plan uses bitmap index scans only, with no seq scan of `entity_identity_index`
+(asserted in `test_item_perf_gate.py`, `MD_PERF=1`); measured 3.5-38 ms. The synthetic titles share
+trigrams heavily (`title N wordM`), so real titles are expected to be at least as selective, but this is
+not measured.
 `tests/integration/test_item_index_projection.py` asserts the prefix-mode plans never touch
 `listens` / `listen_artists`.
 
