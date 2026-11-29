@@ -83,11 +83,12 @@ downgrade FAILS CLOSED; move or drop it deliberately. Neither archive is readabl
 
 | gate | budget | evidence |
 | --- | --- | --- |
-| song/album backfill (per 2000-key batch) | _lead to fill_ | _TBD_ |
-| `refresh-projection` full run | _lead to fill_ | _TBD_ |
-| `separate` / `undo` transaction | _lead to fill_ | _TBD_ |
-| `verify --separations` | _lead to fill_ | _TBD_ |
-| reader overhead with rules vs. without | _lead to fill_ | _TBD_ |
+| song/album backfill (per 2000-key batch) | _not measured at scale_ | not measured (only synthetic small sets) |
+| `refresh-projection` full run | _not measured at scale_ | ~0.02 s on a 10-listen DB with JIT off; 100k-listen timing NOT measured |
+| `separate` / `undo` transaction | _not measured at scale_ | functional only |
+| `verify --separations` | _not measured at scale_ | functional only |
+| reader overhead, empty rule set | 0 (baseline SQL text unchanged) | parity test vs main `5e6832e` (additive `action` only); +2% gate not timed |
+| candidates p95 at 200k atoms | < 150 ms | 147.7 ms (synthetic, see query-plans doc); worst case 163 ms |
 
 ## Grants matrix
 

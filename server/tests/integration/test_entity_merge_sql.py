@@ -195,7 +195,12 @@ def test_index_parity_and_delta(migrated_db):
         assert identity_index.finish_backfill(c) == {"missing": 0, "mismatched": 0, "extra": 0}
     assert _index(migrated_db)[A] == 0 and _index(migrated_db)["name:zed"] == 1
     with migrated_db.connect() as c:
-        assert c.execute(text("SELECT index_ready FROM entity_search_state")).scalar_one() is True
+        assert (
+            c.execute(
+                text("SELECT index_ready FROM entity_search_state WHERE entity_type='artist'")
+            ).scalar_one()
+            is True
+        )
 
 
 def test_deep_chain_beyond_64_levels_commits_and_resolves_to_one_root(migrated_db):

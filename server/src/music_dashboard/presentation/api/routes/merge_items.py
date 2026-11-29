@@ -14,11 +14,16 @@ from pathlib import Path
 from typing import Annotated, Any
 
 from fastapi import APIRouter, Query, Request
+from fastapi.concurrency import run_in_threadpool
 from fastapi.responses import JSONResponse
 from pydantic import BaseModel, ValidationError
 
+from music_dashboard.application.artist_merge import Busy, MergeFailure, Unavailable
+from music_dashboard.application.identity_search import SearchUnavailable
+from music_dashboard.application.item_merge import ItemMerge
 from music_dashboard.config import settings
 from music_dashboard.editor_auth import MAX_BODY_BYTES, NO_STORE, guard_manual_write
+from music_dashboard.presentation.api.routes import merge as artist_route
 from music_dashboard.presentation.api.routes.refresh import RefreshError
 from music_dashboard.presentation.api.schemas.merge_items import (
     ItemMergeCandidatesResponse,
@@ -201,9 +206,34 @@ def build_router(entity_type: str, plural: str) -> APIRouter:
     return router
 
 
-async def _real(entity_type: str, method: str, *args: Any) -> JSONResponse:
-    """Real data layer is wired in M2; until then every non-fixture call is 503."""
+def _service() -> ItemMerge:
+    return ItemMerge(artist_route.merge_engine(), artist_route.token_key)
+
+
+def _failed(entity_type: str, exc: Exception) -> JSONResponse:
+    if isinstance(exc, MergeFailure):
+        code = "editor_auth_unavailable" if exc.code == "signing_unavailable" else exc.code
+        return typed_error(code, entity_type, exc.details)
+    if isinstance(exc, SearchUnavailable):
+        return typed_error("search_unavailable", entity_type)
+    if isinstance(exc, Busy):
+        return typed_error("busy", entity_type)
     return typed_error("unavailable", entity_type)
+
+
+async def _real(entity_type: str, method: str, *args: Any) -> JSONResponse:
+    """Real data layer (application.item_merge). Offline (fixture_mode) there is no database."""
+    if settings.fixture_mode:
+        return typed_error("unavailable", entity_type)
+    svc = _service()
+    try:
+        if method == "commit":
+            result, created = await run_in_threadpool(svc.commit, entity_type, args[0])
+            return ok(result, 201 if created else 200)
+        model = await run_in_threadpool(getattr(svc, method), entity_type, *args)
+        return ok(model)
+    except (MergeFailure, SearchUnavailable, Busy, Unavailable) as exc:
+        return _failed(entity_type, exc)
 
 
 songs_router = build_router("song", "songs")
