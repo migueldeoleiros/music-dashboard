@@ -180,3 +180,32 @@ def test_candidate_and_preview_images_resolve_like_rankings(world, client):
     ).json()
     assert (p["target"]["image_url"], p["target"]["image_source"]) == (url, "own")
     assert p["source"]["image_source"] in ("none", "fallback")
+
+
+def test_preview_follows_the_16_5_order_and_reports_conflict_overflow(world, client, monkeypatch):
+    from music_dashboard.application import item_merge as im
+    from music_dashboard.infrastructure.persistence import item_eligibility
+
+    p = client.get("/api/merges/songs/preview", params={"source_key": S_KEY, "target_key": T_KEY})
+    assert post(client, "song", body(p.json())).status_code == 201
+    orig = item_eligibility.batch
+    bad = item_eligibility.unavailable("song", "ambiguous_artist")
+    monkeypatch.setattr(item_eligibility, "batch", lambda c, t, keys: {k: bad for k in keys})
+    # cycle (the target's root is the source) and canonicality win over eligibility
+    r = client.get("/api/merges/songs/preview", params={"source_key": T_KEY, "target_key": S_KEY})
+    assert r.status_code == 409 and r.json()["code"] == "cycle", r.text
+    r = client.get("/api/merges/songs/preview", params={"source_key": S_KEY, "target_key": OTHER})
+    assert r.json()["code"] == "source_not_canonical", r.text
+    # a canonical, ineligible source: details = [code, reason]
+    r = client.get("/api/merges/songs/preview", params={"source_key": OTHER, "target_key": T_KEY})
+    d = r.json()
+    assert d["code"] == "source_unavailable" and d["details"][0] == "ambiguous_artist"
+    assert d["details"][1] == item_eligibility.REASONS["ambiguous_artist"]
+
+    def overflow(self, t, s, g):
+        raise im.MergeFailure("group_too_large", ["separation_conflicts"])
+
+    monkeypatch.setattr(item_eligibility, "batch", orig)
+    monkeypatch.setattr(im.ItemMerge, "_prospect", overflow)
+    r = client.get("/api/merges/songs/preview", params={"source_key": OTHER, "target_key": T_KEY})
+    assert r.status_code == 409 and r.json()["details"][0] == "separation_conflicts", r.text

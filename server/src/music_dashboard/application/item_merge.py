@@ -156,6 +156,8 @@ def map_item_db_error(exc: DBAPIError) -> MergeFailure | str:
         detail = getattr(diag, "message_detail", None)
         if not detail:
             return MergeFailure(message)
+        if message == "source_unavailable":  # 16.5: details = [code, reason]
+            return MergeFailure(message, [detail, item_eligibility.REASONS.get(detail, detail)])
         return MergeFailure(
             message, detail.split(",") if message == "separation_conflict" else [detail]
         )
@@ -466,15 +468,19 @@ class ItemMerge:
             self._live(c, t, s_root, s_members, proj) and self._live(c, t, t_root, t_members, proj)
         ):
             raise MergeFailure("not_found")
-        action = item_eligibility.batch(c, t, [source])[source]  # type: ignore[arg-type]
-        if action.unavailable_code:
-            raise MergeFailure("source_unavailable", [action.unavailable_code])
+        # 16.5 order: liveness -> cycle -> canonicality -> eligibility -> caps
         if t_root == source:
             raise MergeFailure("cycle")
         if s_root != source:
             raise MergeFailure("source_not_canonical", [s_root])
         if t_root != target:
             raise MergeFailure("target_not_canonical", [t_root])
+        action = item_eligibility.batch(c, t, [source])[source]  # type: ignore[arg-type]
+        if action.unavailable_code:
+            raise MergeFailure(
+                "source_unavailable",
+                [action.unavailable_code, action.unavailable_reason or action.unavailable_code],
+            )
         s_atoms = self._atoms(c, t, source, s_members, proj)
         t_atoms = self._atoms(c, t, target, t_members, proj)
         edges = c.execute(

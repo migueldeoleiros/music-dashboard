@@ -205,7 +205,7 @@ class EntitySeparationRule(Base):
 
 
 class EntityRowProjection(Base):
-    """Atom -> row key (dominant legacy key, then item stage, then manual map)."""
+    """(Atom, legacy key) membership -> row key (item stage, then manual map)."""
 
     __tablename__ = "entity_row_projection"
     __table_args__ = (
@@ -215,11 +215,12 @@ class EntityRowProjection(Base):
     )
     entity_type: Mapped[str] = mapped_column(Text, primary_key=True)
     atom: Mapped[str] = mapped_column(Text, primary_key=True)
-    legacy_key: Mapped[str] = mapped_column(Text)
+    legacy_key: Mapped[str] = mapped_column(Text, primary_key=True)
     auto_key: Mapped[str] = mapped_column(Text)
     row_key: Mapped[str] = mapped_column(Text)
     dominant_occurrences: Mapped[int] = mapped_column(BigInteger, server_default=text("0"))
     occurrences: Mapped[int] = mapped_column(BigInteger, server_default=text("0"))
+    is_dominant: Mapped[bool] = mapped_column(Boolean, server_default=text("true"))
 
 
 class EntityBucketPrimary(Base):

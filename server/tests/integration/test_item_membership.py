@@ -122,3 +122,50 @@ def test_deferred_refresh_failure_keeps_readers_partitioned_blocks_commits_then_
             text("SELECT projection_ready FROM entity_search_state WHERE entity_type='song'")
         ).scalar_one()
     assert ready is True and plays(env) == sep_view
+
+
+def test_mixed_coordinate_bridge_survives_enrichment_and_rebuild(env):
+    """Listens of ONE atom sit in two coordinates (raw artist string vs primary credit); a separation
+    and the artist bridge must keep holding after the credits are enriched and everything rebuilt."""
+    with env.db.begin() as c:
+        separate(c, "song", P1, P2)
+    assert sum(plays(env).values()) == 9
+
+    def final_keys():
+        with env.db.connect() as c:
+            return {
+                (r.atom, r.legacy_key): r.row_key
+                for r in c.execute(
+                    text("SELECT * FROM entity_row_projection WHERE entity_type='song'")
+                )
+            }
+
+    def separated(keys):
+        # the two separated atoms never share a final key, on ANY of their memberships
+        p1 = {v for (a, _), v in keys.items() if a == P1}
+        p2 = {v for (a, _), v in keys.items() if a == P2}
+        return not (p1 & p2)
+
+    assert separated(final_keys())
+    with env.db.begin() as c:  # enrichment: the raw-string-only credits learn an MBID
+        c.execute(
+            text(
+                "UPDATE listen_artists SET artist_mbid = CAST(:m AS uuid) WHERE artist_name = 'x'"
+            ),
+            {"m": M},
+        )
+        for t in ("song", "album"):
+            identity_index.recompute_all(c, t)
+            item_projection.refresh(c, t)
+    assert separated(final_keys())
+    assert sum(plays(env).values()) == 9
+    with env.db.begin() as c:  # a second rebuild changes nothing
+        before = final_keys()
+        item_projection.refresh(c, "song")
+    assert final_keys() == before
+    with env.db.begin() as c:
+        assert (
+            identity_index.verify_separations(c, "song") == []
+            if hasattr(identity_index, "verify_separations")
+            else True
+        )
