@@ -41,7 +41,7 @@ DB error codes: `MD404 atom_not_found` (5), `MD404 operation_not_found` (1), `MD
 unchanged). 3. Deploy the API/worker image. 4. `backfill-index --type song`, then `--type album` (repeat until
 "Index ready"). 5. `refresh-projection --type song`, then `--type album` (sets `projection_ready`; until then
 song/album candidate search/commit answer 503 `search_unavailable` and readers use the manual map only).
-6. `enable-search` (optional, privileged for `CREATE EXTENSION`). 7. `verify --separations`.
+6. `enable-search --type album` and `--type song` (one per type; without it the dialog falls back to prefix-only matching; `CREATE EXTENSION` may need a privileged role). 7. `verify --separations`.
 
 Artist merges/undo set `projection_ready=false` for song+album (id-less keys move): rerun
 `refresh-projection` for both types afterwards.
