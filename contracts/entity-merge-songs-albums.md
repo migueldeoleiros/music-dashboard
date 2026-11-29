@@ -508,7 +508,8 @@ users reach the menu through the keyboard shortcut announced via `aria-keyshortc
 title + artists + year/track count/duration + image): search step (debounced as artists, min 2 chars,
 **checkbox "Search all artists"** = `scope=all`, default off, preserved across queries, resets on
 open); candidate rows show disambiguation fields of §7.3; `search_unavailable` → "Song/Album search is
-not available right now."; confirm step shows impact, informational warnings (`different_artist`,
+not available right now."; confirm step is minimal (no explanatory prose; amended): compact source/target identities, one muted
+"S + T listens" line, informational warnings (`different_artist`,
 `different_title`, `group_moves` as text), the display-choice fieldsets of `[EM §12.3]` (name/image from
 target default), and for `separation_conflict`: a **warning panel** (`role="alert"` on first
 appearance) listing every `pairs[]` ("These two were separated by the host: ‘A’ (artist, year) and ‘B’

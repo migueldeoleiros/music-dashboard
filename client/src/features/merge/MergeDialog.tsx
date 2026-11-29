@@ -274,12 +274,12 @@ function ConfirmStep({ id, kind, acknowledged, setAcknowledged, retrying, step, 
   }
   const { source, target } = data
   return <>
-    <p id={`${id}-summary`} className="merge-summary">“{source.label}” will be merged into “{target.label}”. Listening history is not changed; only the server owner can undo this. {kind === 'artist' ? <>Links to “{source.label}” will open “{target.label}”.</> : <>Plays of “{source.label}” will be counted under “{target.label}”.</>}</p>
+    <p id={`${id}-summary`} className="sr-only">Merge “{source.label}” into “{target.label}”</p>
     <div className="merge-sides">
       <section aria-label="Source: merged away"><h3>Merged away</h3><strong>{source.label}</strong><IdentityDetails identity={source} /></section>
       <section aria-label="Target: kept"><h3>Kept</h3><strong>{target.label}</strong><IdentityDetails identity={target} /></section>
     </div>
-    <p className="entity-secondary">{data.impact.listens_source} listens of the source join the target’s {data.impact.listens_target}{'listens_with_both' in data.impact && data.impact.listens_with_both > 0 && `; ${data.impact.listens_with_both} credit both and count once`}. The group will have {data.impact.group_size_after} {kind === 'artist' ? 'identities' : `${kind}s`}.</p>
+    <p className="entity-secondary">{data.impact.listens_source} + {data.impact.listens_target} listens</p>
     {kind === 'artist'
       ? data.warnings.length > 0 && <ul role="alert">{data.warnings.map(warning => <li key={warning.code}>{warning.message}</li>)}</ul>
       : <ItemWarnings data={data as ItemMergePreview} conflict={conflict} acknowledged={acknowledged === data.preview_token} setAcknowledged={value => setAcknowledged(value ? data.preview_token : null)} />}

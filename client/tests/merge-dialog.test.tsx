@@ -99,15 +99,15 @@ it('shows explicit source → target confirmation with real name/image previews,
   expect(gets('/preview')).toHaveLength(1)
   expect(new URL(gets('/preview')[0].url, 'http://x').searchParams.get('target_key')).toBe(TARGET_KEY)
   const summary = document.querySelector('[id$="-summary"]')!.textContent!
-  expect(summary).toMatch(/“Daft Punk” will be merged into “Daft Punk”/)
-  expect(summary).toMatch(/Links to “Daft Punk” will open “Daft Punk”/)
+  expect(summary).toBe('Merge “Daft Punk” into “Daft Punk”')
+  expect(document.body.textContent).not.toMatch(/will be merged|only the server owner|Links to|counted under|join the|group will have/)
   const name = screen.getByRole('group', { name: 'Show name from' })
   const image = screen.getByRole('group', { name: 'Show image from' })
   expect((within(name).getByRole('radio', { name: /Target/ }) as HTMLInputElement).checked).toBe(true)
   expect((within(image).getByRole('radio', { name: /Target/ }) as HTMLInputElement).checked).toBe(true)
   expect(within(image).getByRole('img', { name: 'Daft Punk image' })).toBeTruthy()
   expect(within(image).getByText('No image')).toBeTruthy()
-  expect(screen.getByText(/4 credit both and count once/)).toBeTruthy()
+  expect(screen.getByText(/^\d+ \+ \d+ listens$/)).toBeTruthy()
   expect(posts()).toHaveLength(0)
 })
 
