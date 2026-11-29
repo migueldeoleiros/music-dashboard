@@ -4,7 +4,8 @@ WORKDIR /app/client
 COPY client/package.json client/package-lock.json client/.npmrc ./
 RUN npm ci
 COPY client/ ./
-# Generated API types are committed; contracts/ is only needed to regenerate.
+# Generated API types are committed; tsc also type-checks tests that import contracts/ (openapi + fixtures).
+COPY contracts/ /app/contracts/
 RUN npm run build
 
 FROM nginxinc/nginx-unprivileged:1.27-alpine
