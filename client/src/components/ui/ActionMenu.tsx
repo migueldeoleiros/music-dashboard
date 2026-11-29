@@ -56,8 +56,14 @@ export function MenuList({ id, label, items, onClose, initialFocus = 'first', in
       const target = event.target as Node
       if (!(insideRef?.current ?? own.current)?.contains(target) && !own.current?.contains(target)) close.current(false)
     }
+    // Touch-opened menus may not hold focus (a finger does not focus), so Escape also works from anywhere.
+    const onEscape = (event: globalThis.KeyboardEvent) => {
+      if (event.key !== 'Escape' || event.defaultPrevented) return
+      event.preventDefault(); event.stopPropagation(); close.current(true)
+    }
     document.addEventListener('pointerdown', onPointerDown)
-    return () => document.removeEventListener('pointerdown', onPointerDown)
+    document.addEventListener('keydown', onEscape)
+    return () => { document.removeEventListener('pointerdown', onPointerDown); document.removeEventListener('keydown', onEscape) }
   }, [initialFocus, insideRef])
 
   const onMenuKey = (event: KeyboardEvent) => {

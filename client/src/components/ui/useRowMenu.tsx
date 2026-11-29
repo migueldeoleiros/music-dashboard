@@ -52,6 +52,8 @@ type Open = { anchor: RowMenuAnchor; initial: 'first' | 'last' }
 type Press = { pointerId: number; x: number; y: number; row: HTMLElement }
 
 const inside = (event: { currentTarget: Element; target: EventTarget }) => event.currentTarget.contains(event.target as Node)
+/** Focus fallback when nothing is focused (touch): the row's own opener button, so Escape still restores focus somewhere real. */
+const openerOf = (row: Element) => row.querySelector<HTMLElement>('.row-menu-opener')
 const focusedElement = () => (document.activeElement instanceof HTMLElement && document.activeElement !== document.body ? document.activeElement : null)
 
 /**
@@ -121,7 +123,7 @@ export function useRowMenu(config: RowMenuConfig | null): { rowProps: Record<str
     stopPress()
     const box = current.row.getBoundingClientRect()
     guardAfterLongPress()
-    show({ x: box.left, y: box.bottom + 4, flipY: box.top }, focusedElement())
+    show({ x: box.left, y: box.bottom + 4, flipY: box.top }, focusedElement() ?? openerOf(current.row))
   }, [show, stopPress])
 
   if (!config) return { rowProps: {}, children: null }
@@ -131,7 +133,7 @@ export function useRowMenu(config: RowMenuConfig | null): { rowProps: Record<str
     if (event.shiftKey) return // the native menu stays reachable with Shift
     event.preventDefault()
     if (press.current) return fire() // Android: the native long-press contextmenu raced the timer
-    show({ x: event.clientX, y: event.clientY, flipY: event.clientY }, focusedElement())
+    show({ x: event.clientX, y: event.clientY, flipY: event.clientY }, focusedElement() ?? openerOf(event.currentTarget))
   }
   const onPointerDown = (event: PointerEvent<HTMLElement>) => {
     if (!inside(event) || event.pointerType !== 'touch') return

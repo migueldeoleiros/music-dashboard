@@ -188,3 +188,27 @@ it('Android: a native contextmenu during the press opens the menu once and the d
   expect(dup.defaultPrevented).toBe(true)
   expect(screen.getAllByRole('menu')).toHaveLength(1)
 })
+
+it('touch long-press with nothing focused: Escape dismisses the menu and focus lands on the row opener', () => {
+  vi.useFakeTimers()
+  show()
+  expect(document.activeElement).toBe(document.body)
+  fire(link(), touch('pointerdown'))
+  act(() => { vi.advanceTimersByTime(LONG_PRESS_MS) })
+  fire(link(), touch('pointerup'))
+  expect(menu()).toBeTruthy()
+  // focus left the menu (e.g. the finger/browser took it): Escape still works from anywhere
+  act(() => { (document.activeElement as HTMLElement).blur() })
+  fireEvent.keyDown(document.body, { key: 'Escape' })
+  expect(menu()).toBeNull()
+  expect(document.activeElement).toBe(screen.getByRole('button', { name: /^Actions for/ }))
+})
+
+it('Escape with focus inside the menu closes only once and restores focus', () => {
+  show()
+  link().focus()
+  fireEvent.keyDown(link(), { key: 'F10', shiftKey: true })
+  fireEvent.keyDown(document.activeElement!, { key: 'Escape' })
+  expect(menu()).toBeNull()
+  expect(document.activeElement).toBe(link())
+})
