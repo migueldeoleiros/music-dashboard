@@ -1,3 +1,4 @@
+# ruff: noqa: E501
 """Perf gate (opt-in: MD_PERF=1): candidates p95 < 150 ms at 200k song atoms (synthetic rows)."""
 
 import os
