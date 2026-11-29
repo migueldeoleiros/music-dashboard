@@ -488,17 +488,6 @@ class ItemMerge:
             "t_atoms": t_atoms,
         }
 
-    def _conflicts(self, c: Connection, t: str, atoms: list[str]) -> list[Any]:
-        return list(
-            c.execute(
-                text(
-                    "SELECT op_id, atom_lo, atom_hi FROM entity_separation_rules WHERE entity_type = :t "
-                    "AND atom_lo = ANY(:a) AND atom_hi = ANY(:a) ORDER BY op_id LIMIT 201"
-                ),
-                {"t": t, "a": atoms},
-            )
-        )
-
     def _atom_view(self, c: Connection, t: str, atom: str) -> SeparationAtom:
         r = c.execute(
             text(
@@ -514,6 +503,27 @@ class ItemMerge:
             year=r.y if r else None,
         )
 
+    def _prospect(self, t: str, source: str, target: str) -> list[int]:
+        """Conflict set of the PROSPECTIVE projection (new pins applied, 16.2): the definer simulates
+        the commit in a sub-transaction it always rolls back."""
+        try:
+            with self.engine.connect() as c, c.begin():
+                c.exec_driver_sql("SET TRANSACTION READ WRITE")
+                ids = c.execute(
+                    text("SELECT public.entity_item_merge_prospect(:t,:s,:g)"),
+                    {"t": t, "s": source, "g": target},
+                ).scalar_one()
+        except DBAPIError as exc:
+            mapped = map_item_db_error(exc)
+            if isinstance(mapped, MergeFailure):
+                raise mapped from None
+            raise (Busy() if mapped == "busy" else Unavailable()) from None
+        except SQLAlchemyError:
+            raise Unavailable from None
+        if len(ids) > 200:
+            raise MergeFailure("group_too_large", ["separation_conflicts"])
+        return [int(x) for x in ids]
+
     def preview(self, t: str, source: str, target: str) -> ItemMergePreview:
         key = self.token_key()
         with self._snapshot(5000) as c:
@@ -523,9 +533,17 @@ class ItemMerge:
             version = self._version(c)
             src = self._identity(c, t, source, ctx["s_atoms"], ctx["s_members"], ctx["proj"])
             tgt = self._identity(c, t, target, ctx["t_atoms"], ctx["t_members"], ctx["proj"])
-            conflicts = self._conflicts(c, t, ctx["s_atoms"] + ctx["t_atoms"])
-            if len(conflicts) > 200:
-                raise MergeFailure("group_too_large")
+        conflict_ids = self._prospect(t, source, target)
+        with self._snapshot(5000) as c:
+            conflicts = list(
+                c.execute(
+                    text(
+                        "SELECT op_id, atom_lo, atom_hi FROM entity_separation_rules "
+                        "WHERE entity_type = :t AND op_id = ANY(CAST(:i AS bigint[])) ORDER BY op_id"
+                    ),
+                    {"t": t, "i": conflict_ids},
+                )
+            )
             pairs = [
                 SeparationPair(
                     separation_id=int(r.op_id),
@@ -609,15 +627,16 @@ class ItemMerge:
             if key is not None
             else None
         )
-        if pinned is not None and sorted(pinned) != override:
-            raise MergeFailure("invalid_request")  # client bug: acknowledged != warned (§8.3)
+        # 16.5: a verified token whose `sp` differs from the acknowledged set is a 400, but only
+        # AFTER the locked replay lookup and the version check, so the definer decides
+        matches = pinned is None or sorted(pinned) == override
         try:
             with self.engine.connect() as c, c.begin():
                 c.exec_driver_sql("SET TRANSACTION READ WRITE")
                 row = (
                     c.execute(
                         text(
-                            "SELECT * FROM public.entity_item_merge_commit(:t,:s,:g,:i,:v,:ok,:nf,:imf,CAST(:o AS bigint[]))"
+                            "SELECT * FROM public.entity_item_merge_commit(:t,:s,:g,:i,:v,:ok,:nf,:imf,CAST(:o AS bigint[]),:om)"
                         ),
                         {
                             "t": t,
@@ -629,6 +648,7 @@ class ItemMerge:
                             "nf": req.display_name_from,
                             "imf": req.display_image_from,
                             "o": override,
+                            "om": matches,
                         },
                     )
                     .mappings()

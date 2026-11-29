@@ -391,12 +391,61 @@ AS $fn$
    ORDER BY q.atom COLLATE "C" LIMIT p_cap + 1
 $fn$"""
 
+GROUP_CONFLICTS_FN = """
+CREATE FUNCTION public.md_item_group_conflicts(p_type text, p_root text) RETURNS bigint[]
+LANGUAGE sql STABLE
+SET search_path = pg_catalog, pg_temp
+AS $fn$
+  -- ALL active separations with both atoms inside the group of `p_root` (16.2), capped at 201
+  SELECT coalesce(array_agg(x.op_id ORDER BY x.op_id), '{}'::bigint[]) FROM (
+    SELECT s.op_id FROM public.entity_separation_rules AS s
+     WHERE s.entity_type = p_type
+       AND s.atom_lo IN (SELECT p.atom FROM public.entity_row_projection AS p
+                          WHERE p.entity_type = p_type AND p.row_key = p_root)
+       AND s.atom_hi IN (SELECT p.atom FROM public.entity_row_projection AS p
+                          WHERE p.entity_type = p_type AND p.row_key = p_root)
+     ORDER BY s.op_id LIMIT 201) AS x
+$fn$"""
+
+PROSPECT_FN = """
+CREATE FUNCTION public.entity_item_merge_prospect(p_type text, p_source text, p_target text)
+RETURNS bigint[]
+LANGUAGE plpgsql VOLATILE SECURITY DEFINER
+SET search_path = pg_catalog, pg_temp
+AS $fn$
+#variable_conflict use_column
+DECLARE
+  v_conf bigint[] := '{}'::bigint[];
+BEGIN
+  IF p_type IS NULL OR p_type NOT IN ('song', 'album') OR p_source IS NULL OR p_target IS NULL
+     OR p_source = p_target OR NOT public.md_item_key_ok(p_source) OR NOT public.md_item_key_ok(p_target) THEN
+    RAISE EXCEPTION USING ERRCODE = 'MD400', MESSAGE = 'invalid_request';
+  END IF;
+  PERFORM set_config('lock_timeout', '3000', true);
+  -- simulate the commit (new pins included) in a sub-transaction that is always rolled back
+  BEGIN
+    INSERT INTO public.entity_merge_ops (entity_type, kind, source_key, target_key, idempotency_key,
+           request_digest, created_via, display_name_from, display_image_from, display_name_key,
+           display_image_key, version_at_create)
+    VALUES (p_type, 'merge', p_source, p_target, gen_random_uuid(), decode('00', 'hex'), 'editor',
+            'target', 'target', p_target, p_target, 0);
+    PERFORM public.entity_effective_rebuild(p_type);
+    v_conf := public.md_item_group_conflicts(p_type, p_target);
+    RAISE EXCEPTION USING ERRCODE = 'MDRB0', MESSAGE = 'prospect_rollback';
+  EXCEPTION WHEN SQLSTATE 'MDRB0' THEN
+    NULL;
+  END;
+  RETURN v_conf;
+END
+$fn$"""
+
 # --------------------------------------------------------------------------- commit
 
 ITEM_COMMIT_FN = """
 CREATE FUNCTION public.entity_item_merge_commit(
   p_type text, p_source text, p_target text, p_idem uuid, p_expected_version bigint,
-  p_token_ok boolean, p_name_from text, p_image_from text, p_override_ids bigint[])
+  p_token_ok boolean, p_name_from text, p_image_from text, p_override_ids bigint[],
+  p_override_match boolean DEFAULT true)
 RETURNS TABLE (operation_id bigint, source_key text, target_key text, canonical_key text,
                mapping_version bigint, replayed boolean, status text, display_name_from text,
                display_image_from text, display_name_key text, display_image_key text,
@@ -464,6 +513,10 @@ BEGIN
   -- 2. signed token + graph version (global generation)
   IF p_token_ok IS NOT TRUE OR p_expected_version <> v_version THEN
     RAISE EXCEPTION USING ERRCODE = 'MD409', MESSAGE = 'stale_preview';
+  END IF;
+  -- 2b. override set must equal the verified token's `sp` (16.5: after verify, before everything else)
+  IF p_override_match IS NOT TRUE THEN
+    RAISE EXCEPTION USING ERRCODE = 'MD400', MESSAGE = 'invalid_request';
   END IF;
   -- 3. override ids must be active same-type separations (others rejected)
   IF EXISTS (SELECT 1 FROM unnest(v_ids) AS u
@@ -550,21 +603,6 @@ BEGIN
   IF cardinality(coalesce(v_a, '{}')) > 200 OR cardinality(coalesce(v_b, '{}')) > 200 THEN
     RAISE EXCEPTION USING ERRCODE = 'MD409', MESSAGE = 'group_too_large', DETAIL = 'atoms';
   END IF;
-  -- 9. prospective conflicts: ALL active separations with both atoms inside the resulting group
-  SELECT coalesce(array_agg(s.op_id ORDER BY s.op_id), '{}'::bigint[]) INTO v_conf
-    FROM public.entity_separation_rules AS s
-   WHERE s.entity_type = p_type
-     AND s.atom_lo = ANY (coalesce(v_a, '{}') || coalesce(v_b, '{}'))
-     AND s.atom_hi = ANY (coalesce(v_a, '{}') || coalesce(v_b, '{}'));
-  IF cardinality(v_conf) > 200 THEN
-    RAISE EXCEPTION USING ERRCODE = 'MD409', MESSAGE = 'group_too_large', DETAIL = 'separation_conflicts';
-  END IF;
-  SELECT coalesce(array_agg(c ORDER BY c), '{}'::bigint[]) INTO v_missing
-    FROM unnest(v_conf) AS c WHERE c <> ALL (v_ids);
-  IF cardinality(v_missing) > 0 THEN
-    RAISE EXCEPTION USING ERRCODE = 'MD409', MESSAGE = 'separation_conflict',
-      DETAIL = array_to_string(v_missing, ',');
-  END IF;
   -- holders resolved NOW so replay can return them verbatim
   SELECT coalesce((SELECT m.display_name_key FROM public.entity_effective_map AS m
                     WHERE m.entity_type = p_type AND m.member_key = (CASE WHEN v_name_from = 'source' THEN p_source ELSE p_target END)),
@@ -579,9 +617,21 @@ BEGIN
   VALUES (p_type, 'merge', p_source, p_target, p_idem, v_digest, 'editor', v_name_from, v_image_from,
           v_nk, v_ik, v_new)
   RETURNING * INTO v_op;
+  PERFORM public.entity_effective_rebuild(p_type);
+  -- 9. PROSPECTIVE conflicts (16.2): the rebuild applied the new pins, so the resulting group is the
+  -- projection's own; ALL active separations with both atoms inside it must be acknowledged
+  v_conf := public.md_item_group_conflicts(p_type, p_target);
+  IF cardinality(v_conf) > 200 THEN
+    RAISE EXCEPTION USING ERRCODE = 'MD409', MESSAGE = 'group_too_large', DETAIL = 'separation_conflicts';
+  END IF;
+  SELECT coalesce(array_agg(c ORDER BY c), '{}'::bigint[]) INTO v_missing
+    FROM unnest(v_conf) AS c WHERE c <> ALL (v_ids);
+  IF cardinality(v_missing) > 0 THEN
+    RAISE EXCEPTION USING ERRCODE = 'MD409', MESSAGE = 'separation_conflict',
+      DETAIL = array_to_string(v_missing, ',');
+  END IF;
   INSERT INTO public.entity_merge_overrides (op_id, separation_op_id)
   SELECT v_op.op_id, c FROM unnest(v_conf) AS c;
-  PERFORM public.entity_effective_rebuild(p_type);
   SELECT m.display_name_key, m.display_image_key INTO v_nk, v_ik FROM public.entity_effective_map AS m
    WHERE m.entity_type = p_type AND m.member_key = p_target;
   UPDATE public.entity_merge_ops AS o SET display_name_key = v_nk, display_image_key = v_ik
@@ -789,11 +839,13 @@ $fn$"""
 
 NEW_SIGS = (
     "md_item_key_ok(text)",
+    "md_item_group_conflicts(text, text)",
+    "entity_item_merge_prospect(text, text, text)",
     "md_item_partition(text, text, text[], bigint[], text)",
     "entity_projection_apply(text)",
     "entity_group_atoms(text, text, integer)",
     "entity_separate(text, text, text, text, boolean)",
-    "entity_item_merge_commit(text, text, text, uuid, bigint, boolean, text, text, bigint[])",
+    "entity_item_merge_commit(text, text, text, uuid, bigint, boolean, text, text, bigint[], boolean)",
 )
 REPLACED_SIGS = (
     "entity_effective_compute(text)",
@@ -927,6 +979,8 @@ def upgrade() -> None:
         PROJECTION_APPLY_FN,
         LIVE_FN,
         GROUP_ATOMS_FN,
+        GROUP_CONFLICTS_FN,
+        PROSPECT_FN,
         ITEM_COMMIT_FN,
         SEPARATE_FN,
         UNDO_FN,
@@ -937,6 +991,9 @@ def upgrade() -> None:
         run(f"REVOKE ALL ON FUNCTION public.{sig} FROM PUBLIC, music_api")
         run(f"GRANT EXECUTE ON FUNCTION public.{sig} TO music_writer")
     run(f"GRANT EXECUTE ON FUNCTION public.{ITEM_COMMIT_SIG} TO music_api")
+    run(
+        "GRANT EXECUTE ON FUNCTION public.entity_item_merge_prospect(text, text, text) TO music_api"
+    )
 
     for table in (
         "entity_merge_overrides",
