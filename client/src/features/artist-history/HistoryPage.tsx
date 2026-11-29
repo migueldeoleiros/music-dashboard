@@ -25,7 +25,7 @@ export function HistoryPage() {
     <FloatingNav items={['home']} />
     <header><h1>Listening history</h1></header>
     {feed.restarted && <p role="status" className="notice">Listening data changed or the page expired. History reloaded.</p>}
-    {groups.map((group, index) => <Panel key={index} title={group.label}><ol className="entity-list">{group.items.map((song, index) => <SongRow key={index} song={song} />)}</ol></Panel>)}
+    {groups.map((group, index) => <Panel key={index} title={group.label}><ol className="entity-list" data-item-list="" tabIndex={-1}>{group.items.map((song, index) => <SongRow key={index} song={song} />)}</ol></Panel>)}
     {feed.loading && !groups.length && <Panel title="Loading history" busy><FeedSkeleton /></Panel>}
     {!feed.loading && !feed.error && !groups.length && <p className="entity-empty">No listening history yet.</p>}
     <FeedError error={feed.error} retry={feed.retry} />

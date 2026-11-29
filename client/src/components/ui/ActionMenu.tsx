@@ -39,7 +39,7 @@ export type MenuListProps = {
   insideRef?: RefObject<HTMLElement | null>
   className?: string
   style?: CSSProperties
-  listRef?: Ref<HTMLDivElement>
+  listRef?: (node: HTMLDivElement | null) => void
 }
 
 /** The `role="menu"` list with all keyboard behaviour; shared by the trigger menu and the row (contextual) menu. */
@@ -77,7 +77,7 @@ export function MenuList({ id, label, items, onClose, initialFocus = 'first', in
   }
 
   return <div id={id} role="menu" aria-label={label} className={`action-menu-list ${className}`.trim()} style={style}
-    ref={node => { own.current = node; if (typeof listRef === 'function') listRef(node); else if (listRef) listRef.current = node }} onKeyDown={onMenuKey}>
+    ref={node => { own.current = node; listRef?.(node) }} onKeyDown={onMenuKey}>
     {items.map((item, index) => <MenuItem key={item.label} item={item}
       itemRef={node => { entries.current[index] = node }}
       // Focus returns to the opener first so a dialog opened by an item restores focus there.
@@ -105,10 +105,10 @@ export function ActionMenu({ label, items, className = '' }: ActionMenuProps) {
   const [open, setOpen] = useState(false)
   const root = useRef<HTMLDivElement>(null)
   const trigger = useRef<HTMLButtonElement>(null)
-  const pendingFocus = useRef<'first' | 'last'>('first')
+  const [pendingFocus, setPendingFocus] = useState<'first' | 'last'>('first')
   const id = useId()
 
-  const openAt = (where: 'first' | 'last') => { pendingFocus.current = where; setOpen(true) }
+  const openAt = (where: 'first' | 'last') => { setPendingFocus(where); setOpen(true) }
   const close = (restoreFocus: boolean) => {
     setOpen(false)
     if (restoreFocus) trigger.current?.focus()
@@ -124,6 +124,6 @@ export function ActionMenu({ label, items, className = '' }: ActionMenuProps) {
       onClick={() => (open ? close(false) : openAt('first'))} onKeyDown={onTriggerKey}>
       <Icon name="more_vert" />
     </button>
-    {open && <MenuList id={`${id}-menu`} label={label} items={items} onClose={close} initialFocus={pendingFocus.current} insideRef={root} />}
+    {open && <MenuList id={`${id}-menu`} label={label} items={items} onClose={close} initialFocus={pendingFocus} insideRef={root} />}
   </div>
 }

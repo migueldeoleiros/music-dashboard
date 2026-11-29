@@ -39,7 +39,7 @@ function Recent({ artistKey }: { artistKey: string }) {
   return <Panel title="Recent songs">
     {feed.restarted && <p role="status">Listening data changed. Recent songs reloaded.</p>}
     {feed.loading && !items.length && <FeedSkeleton />}
-    <ol className="entity-list">{items.map((song, index) => <SongRow key={index} song={song} excludeArtistKey={artistKey} />)}</ol>
+    <ol className="entity-list" data-item-list="" tabIndex={-1}>{items.map((song, index) => <SongRow key={index} song={song} excludeArtistKey={artistKey} />)}</ol>
     {!feed.loading && !feed.error && !items.length && <p className="entity-empty">No recent songs yet.</p>}
     <FeedError error={feed.error} retry={feed.retry} />
     <LoadMore {...feed} onLoad={feed.loadMore} skeleton={items.length > 0} />

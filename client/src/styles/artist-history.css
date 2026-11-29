@@ -38,3 +38,11 @@
 .merge-choice label > span { display: flex; align-items: center; gap: .6rem; min-width: 0; }
 .merge-no-image { color: var(--text-muted); font-style: italic; }
 @media (max-width: 640px) { .merge-sides { grid-template-columns: 1fr; } .artist-profile { padding-right: calc(var(--tap-size) + .25rem); } }
+.merge-scope { display: flex; align-items: center; gap: .6rem; min-height: var(--tap-size); font-size: .9rem; }
+.merge-scope input, .merge-override input { min-height: 0; width: auto; flex: none; }
+.merge-source { display: flex; align-items: center; gap: .75rem; margin-bottom: .5rem; min-width: 0; overflow-wrap: anywhere; }
+.merge-info { margin: 0; padding-left: 1.1rem; font-size: .8rem; color: var(--text-muted); }
+.merge-override { display: flex; flex-direction: column; gap: .5rem; padding: .75rem 1rem; border: 1px solid var(--accent); border-radius: var(--radius-md); background: var(--accent-soft); font-size: .85rem; overflow-wrap: anywhere; }
+.merge-override p, .merge-override ul { margin: 0; }
+.merge-override ul { padding-left: 1.1rem; }
+.merge-override label { display: flex; align-items: center; gap: .6rem; min-height: var(--tap-size); }

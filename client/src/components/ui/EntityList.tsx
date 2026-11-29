@@ -8,11 +8,13 @@ export type EntityListProps = {
   maxHeight?: string
   empty?: ReactNode
   className?: string
+  /** Marks a song/album list: post-merge focus falls back to this container (tabIndex -1). */
+  itemList?: boolean
 }
 
-export function EntityList({ label, children, maxHeight, empty, className = '' }: EntityListProps) {
+export function EntityList({ label, children, maxHeight, empty, className = '', itemList }: EntityListProps) {
   if (Children.count(children) === 0) return <p className="entity-empty">{empty ?? 'Nothing to show.'}</p>
-  const list = <ol className={`entity-list ${className}`.trim()} aria-label={label}>{children}</ol>
+  const list = <ol className={`entity-list ${className}`.trim()} aria-label={label} {...(itemList ? { 'data-item-list': '', tabIndex: -1 } : {})}>{children}</ol>
   if (!maxHeight) return list
   return <div className="entity-scroll" role="region" aria-label={label} tabIndex={0} style={{ maxHeight }}>{list}</div>
 }

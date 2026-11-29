@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useId, useLayoutEffect, useRef, useState, type KeyboardEvent, type MouseEvent, type PointerEvent, type ReactNode } from 'react'
+import { useCallback, useEffect, useId, useRef, useState, type KeyboardEvent, type MouseEvent, type PointerEvent, type ReactNode } from 'react'
 import { createPortal } from 'react-dom'
 import { MenuList, type ActionMenuItem } from './ActionMenu'
 import { Icon } from './Icon'
@@ -17,16 +17,14 @@ type RowMenuProps = { label: string; items: ActionMenuItem[]; anchor: RowMenuAnc
 /** Controlled, pointer/element-anchored variant of the action menu (portal, `position: fixed`), clamped to the viewport. */
 export function RowActionMenu({ label, items, anchor, initialFocus, onClose }: RowMenuProps) {
   const id = useId()
-  const list = useRef<HTMLDivElement>(null)
-  useLayoutEffect(() => {
-    const element = list.current
+  // Position once the node is attached (callback ref): measure, clamp to the viewport, flip above if it does not fit below.
+  const place = useCallback((element: HTMLDivElement | null) => {
     if (!element) return
     const box = element.getBoundingClientRect()
     const left = Math.max(EDGE, Math.min(anchor.x, window.innerWidth - box.width - EDGE))
     const fitsBelow = anchor.y + box.height <= window.innerHeight - EDGE
-    const top = fitsBelow ? anchor.y : Math.max(EDGE, anchor.flipY - box.height)
     element.style.left = `${left}px`
-    element.style.top = `${top}px`
+    element.style.top = `${fitsBelow ? anchor.y : Math.max(EDGE, anchor.flipY - box.height)}px`
     element.style.visibility = 'visible'
   }, [anchor])
   // A fixed menu must not float away from its row: dismiss like native menus on scroll/resize.
@@ -37,7 +35,7 @@ export function RowActionMenu({ label, items, anchor, initialFocus, onClose }: R
     return () => { window.removeEventListener('scroll', dismiss, { capture: true }); window.removeEventListener('resize', dismiss) }
   }, [onClose])
   return createPortal(
-    <MenuList id={id} label={label} items={items} onClose={onClose} initialFocus={initialFocus} listRef={list} className="row-action-menu" style={{ visibility: 'hidden' }} />,
+    <MenuList id={id} label={label} items={items} onClose={onClose} initialFocus={initialFocus} listRef={place} className="row-action-menu" style={{ visibility: 'hidden' }} />,
     document.body,
   )
 }
@@ -60,17 +58,23 @@ const focusedElement = () => (document.activeElement instanceof HTMLElement && d
  * After a long press fired: swallow the trailing click (so a link under the finger does not navigate) and the
  * Android `contextmenu` duplicate, until shortly after the finger lifts.
  */
+let disposeGuard: (() => void) | null = null
+/** Removes a lingering guard (a new long press replaces it; tests reset between cases). */
+export function disposeLongPressGuard() { disposeGuard?.(); disposeGuard = null }
+
 function guardAfterLongPress() {
+  disposeLongPressGuard()
   const swallow = (event: Event) => { event.preventDefault(); event.stopPropagation() }
   const swallowClick = (event: Event) => { swallow(event); removeClick() }
   const removeClick = () => document.removeEventListener('click', swallowClick, true)
   const removeContext = () => document.removeEventListener('contextmenu', swallow, true)
   let released = false
+  const unlisten = () => { document.removeEventListener('pointerup', release, true); document.removeEventListener('pointercancel', release, true) }
+  disposeGuard = () => { unlisten(); removeClick(); removeContext() }
   const release = () => {
     if (released) return
     released = true
-    document.removeEventListener('pointerup', release, true)
-    document.removeEventListener('pointercancel', release, true)
+    unlisten()
     window.setTimeout(() => { removeClick(); removeContext() }, CLICK_GUARD_MS)
   }
   document.addEventListener('click', swallowClick, true)

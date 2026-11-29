@@ -55,3 +55,23 @@ body:has(.floating-nav) .app { padding-top: calc(max(.75rem, env(safe-area-inset
 .search-field { position: relative; display: flex; align-items: center; min-width: 0; }
 .search-field .icon { position: absolute; left: .75rem; color: var(--text-muted); pointer-events: none; }
 .search-field input { width: 100%; min-width: 0; padding-left: 2.5rem; font-size: 1rem; color: var(--text); }
+
+/* Song/album row menus (contracts/entity-merge-songs-albums.md §11.2-11.3, §16.7). */
+.entity-row { position: relative; }
+/* Named, focusable opener: invisible (and inert to pointers) until focus or mouse hover; touch uses long-press. */
+.row-menu-opener { position: absolute; top: 50%; right: .25rem; z-index: 2; transform: translateY(-50%); display: inline-flex; align-items: center; justify-content: center; min-width: 36px; min-height: 36px; padding: 0; color: var(--text); background: var(--surface-2); border: 1px solid var(--border); border-radius: 999px; opacity: 0; pointer-events: none; }
+.row-menu-opener:focus-visible, .row-menu-opener[aria-expanded="true"] { opacity: 1; pointer-events: auto; }
+@media (hover: hover) {
+  .has-row-menu:hover .row-menu-opener { opacity: 1; pointer-events: auto; }
+  .entity-row.has-row-menu { padding-right: 2.75rem; }
+}
+.entity-hero .row-menu-opener { top: .5rem; transform: none; }
+/* Touch long-press: no native callout/selection while the finger is down (cleared on release). */
+[data-pressing] { -webkit-touch-callout: none; user-select: none; -webkit-user-select: none; }
+.action-menu-list.row-action-menu { position: fixed; top: 0; left: 0; right: auto; z-index: 60; }
+.action-menu-item--unavailable { flex-direction: column; align-items: flex-start; justify-content: center; gap: .15rem; color: var(--text-muted); cursor: default; }
+.action-menu-item--unavailable:hover { background: transparent; }
+.action-menu-item--unavailable:focus-visible { background: var(--accent-soft); }
+.action-menu-reason { font-size: .72rem; line-height: 1.25; color: var(--text-muted); white-space: normal; max-width: 18rem; }
+.merge-toast-host { position: fixed; z-index: 70; left: 0; right: 0; bottom: max(.75rem, env(safe-area-inset-bottom)); display: flex; justify-content: center; padding-inline: .75rem; pointer-events: none; }
+.merge-toast { pointer-events: auto; max-width: 32rem; box-shadow: 0 8px 24px rgb(0 0 0 / 50%); }

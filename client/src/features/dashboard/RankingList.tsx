@@ -5,6 +5,7 @@ import { EmptyState } from './ChartSection'
 import { ArtistLink, reliableArtistKey } from '../artist-history/ArtistLinks'
 import { useArtistCredits } from '../artist-history/useArtistCredits'
 import { formatMetric, useMetric } from '../../app/metric'
+import { useItemRowActions } from '../merge/useItemRowActions'
 
 type Item = components['schemas']['RankedEntity']
 type Dimension = components['schemas']['RankingResponse']['dimension']
@@ -13,6 +14,14 @@ type Dimension = components['schemas']['RankingResponse']['dimension']
 // Other credited names link individually (above the row link) and are shown on the secondary line.
 // Credits for the whole list come from one batched request (see useArtistCredits).
 type Credits = ReturnType<typeof useArtistCredits>
+// Tracks -> song rows, albums -> album rows; artists/genres have no menu. The merge key is only `item.action`.
+function useRankingActions(dimension: Dimension, item: Item, text: string, all: Credits) {
+  const credits = dimension === 'albums' || dimension === 'tracks' ? all[item.key] ?? [] : []
+  return useItemRowActions(dimension === 'tracks' || dimension === 'albums'
+    ? { entityType: dimension === 'tracks' ? 'song' : 'album', rowKey: item.key, title: item.label ? text : '', primaryArtist: credits[0]?.label,
+      artists: credits.map(credit => credit.label), imageUrl: item.image_url, action: item.action }
+    : null)
+}
 function linksFor(dimension: Dimension, item: Item, all: Credits, excludeArtistKey?: string) {
   const credits = dimension === 'albums' || dimension === 'tracks' ? all[item.key] ?? [] : []
   const primary = dimension === 'artists' ? { key: item.key, label: item.label } : credits[0]
@@ -22,22 +31,25 @@ function linksFor(dimension: Dimension, item: Item, all: Credits, excludeArtistK
 
 function RankRow({ dimension, item, rank, text, note, credits, excludeArtistKey }: { dimension: Dimension; item: Item; rank: number; text: string; note?: string; credits: Credits; excludeArtistKey?: string }) {
   const { href, others } = linksFor(dimension, item, credits, excludeArtistKey)
+  const actions = useRankingActions(dimension, item, text, credits)
   const metric = useMetric()
   const secondary = others.length ? <>{note && `${note} · `}{others.map((a, i) => <span key={i}>{i > 0 && ', '}<ArtistLink artist={a} className="row-inline-link" /></span>)}</> : note
-  return <CompactRow rank={rank} label={text} href={href} src={item.image_url} showImage={dimension !== 'genres'} secondary={secondary} count={formatMetric(item.listens, metric)} />
+  return <CompactRow rowProps={actions.rowProps} menu={actions.children} rank={rank} label={text} href={href} src={item.image_url} showImage={dimension !== 'genres'} secondary={secondary} count={formatMetric(item.listens, metric)} />
 }
 
 function Hero({ dimension, item, text, note, credits, excludeArtistKey }: { dimension: Dimension; item: Item; text: string; note?: string; credits: Credits; excludeArtistKey?: string }) {
   const { href, others } = linksFor(dimension, item, credits, excludeArtistKey)
+  const actions = useRankingActions(dimension, item, text, credits)
   const metric = useMetric()
   const secondary = others.length ? <>{note && `${note} · `}{others.map((a, i) => <span key={i}>{i > 0 && ', '}<ArtistLink artist={a} className="row-inline-link" /></span>)}</> : note
-  return <li className={`entity-hero${href ? ' row--link' : ''}`}>
+  return <li {...actions.rowProps} className={`entity-hero${href ? ' row--link' : ''}${actions.children ? ' has-row-menu' : ''}`}>
     {dimension !== 'genres' && <EntityImage src={item.image_url} label={text} size="hero" decorative />}
     <span className="entity-text">
       <span className="entity-hero-name" title={text}>{href ? <a className="row-link" href={href}>{text}</a> : text}</span>
       {secondary && <small className="entity-secondary">{secondary}</small>}
       <span className="entity-hero-count">{formatMetric(item.listens, metric)}{metric === 'listens' && <> <small>{dimension === 'genres' ? 'genre tags' : 'listens'}</small></>}</span>
     </span>
+    {actions.children}
   </li>
 }
 
@@ -50,7 +62,7 @@ export function RankingList({ data, excludeArtistKey }: { data: components['sche
   const name = (item: Item) => item.label || `Missing ${data.dimension === 'tracks' ? 'title' : 'metadata'}`
   const note = (item: Item) => item.metadata_state === 'missing' ? 'Missing metadata' : undefined
   const [first, ...rest] = data.items
-  return <EntityList label={`Top ${data.dimension}`} className="ranking-entities">
+  return <EntityList label={`Top ${data.dimension}`} className="ranking-entities" itemList={data.dimension === 'tracks' || data.dimension === 'albums'}>
     <Hero dimension={data.dimension} item={first} text={name(first)} note={note(first)} credits={credits} excludeArtistKey={excludeArtistKey} />
     {rest.map((item, index) => <RankRow key={item.key} dimension={data.dimension} item={item} rank={index + 2} text={name(item)} note={note(item)} credits={credits} excludeArtistKey={excludeArtistKey} />)}
   </EntityList>

@@ -1,10 +1,11 @@
 import type { components } from './schema'
+import type { WithAction } from './itemMerge'
 
 type Schemas = components['schemas']
 // Canonical DTOs: contracts/artist-history.md and schemas/history.py.
 // Keep separate from frozen aggregate response types (no freshness or listen IDs).
 export type ArtistCredit = { key: string | null; label: string }
-export type PublicSong = { title: string; artists: ArtistCredit[]; album: string | null; image_url: string | null }
+export type PublicSong = WithAction<{ title: string; artists: ArtistCredit[]; album: string | null; image_url: string | null }>
 export type HistoryItem = PublicSong & { group: string }
 export type FeedPage<T> = { items: T[]; next_cursor: string | null; generation: string }
 export type HistoryData = FeedPage<HistoryItem> & { timezone: string }

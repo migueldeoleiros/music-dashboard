@@ -5,6 +5,7 @@ import { reliableArtistKey, ArtistLink } from '../../features/artist-history/Art
 import { EntityImage } from './EntityImage'
 import { Icon } from './Icon'
 import { ytMusicSearchUrl } from './ytMusic'
+import { useItemRowActions } from '../../features/merge/useItemRowActions'
 
 /**
  * Credits cell: first credited artist is plain text (the row link covers it); the others link
@@ -19,7 +20,10 @@ export function SongRow({ song, excludeArtistKey }: { song: PublicSong; excludeA
   const first = song.artists[0]
   const href = first && first.key !== excludeArtistKey && reliableArtistKey(first.key) ? artistHref(first.key) : undefined
   const title = song.title || 'Missing title'
-  return <li className={`entity-row song-row${href ? ' row--link' : ''}`}>
+  // Songs only (Q3): the displayed title/primary artist feed the YouTube Music query; the key comes only from `action`.
+  const actions = useItemRowActions({ entityType: 'song', rowKey: song.action?.merge_source_key ?? title, title: song.title, primaryArtist: first?.label,
+    artists: song.artists.map(a => a.label), imageUrl: song.image_url, action: song.action })
+  return <li {...actions.rowProps} className={`entity-row song-row has-row-menu${href ? ' row--link' : ''}`}>
     <EntityImage src={song.image_url} label={title} size="md" decorative />
     <span className="song-cols">
       <span className="song-title">{href ? <a className="row-link" href={href}>{title}</a> : title}</span>
@@ -27,5 +31,6 @@ export function SongRow({ song, excludeArtistKey }: { song: PublicSong; excludeA
       <span className="song-album">{song.album}</span>
     </span>
     {song.title && <a className="row-inline-link song-ytm" href={ytMusicSearchUrl(song.title, song.artists[0]?.label)} target="_blank" rel="noopener noreferrer" aria-label={`Search "${title}" on YouTube Music`} title="Search on YouTube Music"><Icon name="search" size={20} /></a>}
+    {actions.children}
   </li>
 }
