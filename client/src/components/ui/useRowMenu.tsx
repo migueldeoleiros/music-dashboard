@@ -1,0 +1,184 @@
+import { useCallback, useEffect, useId, useLayoutEffect, useRef, useState, type KeyboardEvent, type MouseEvent, type PointerEvent, type ReactNode } from 'react'
+import { createPortal } from 'react-dom'
+import { MenuList, type ActionMenuItem } from './ActionMenu'
+import { Icon } from './Icon'
+
+// Contract: contracts/entity-merge-songs-albums.md §11.2-11.3, §16.7.
+export const LONG_PRESS_MS = 500
+export const LONG_PRESS_SLOP_PX = 10
+const CLICK_GUARD_MS = 400
+const EDGE = 8
+
+/** Viewport coordinates of the menu's top-left corner; `flipY` is where the menu's bottom goes if it does not fit below. */
+export type RowMenuAnchor = { x: number; y: number; flipY: number }
+
+type RowMenuProps = { label: string; items: ActionMenuItem[]; anchor: RowMenuAnchor; initialFocus?: 'first' | 'last'; onClose: (restoreFocus: boolean) => void }
+
+/** Controlled, pointer/element-anchored variant of the action menu (portal, `position: fixed`), clamped to the viewport. */
+export function RowActionMenu({ label, items, anchor, initialFocus, onClose }: RowMenuProps) {
+  const id = useId()
+  const list = useRef<HTMLDivElement>(null)
+  useLayoutEffect(() => {
+    const element = list.current
+    if (!element) return
+    const box = element.getBoundingClientRect()
+    const left = Math.max(EDGE, Math.min(anchor.x, window.innerWidth - box.width - EDGE))
+    const fitsBelow = anchor.y + box.height <= window.innerHeight - EDGE
+    const top = fitsBelow ? anchor.y : Math.max(EDGE, anchor.flipY - box.height)
+    element.style.left = `${left}px`
+    element.style.top = `${top}px`
+    element.style.visibility = 'visible'
+  }, [anchor])
+  // A fixed menu must not float away from its row: dismiss like native menus on scroll/resize.
+  useEffect(() => {
+    const dismiss = () => onClose(false)
+    window.addEventListener('scroll', dismiss, { capture: true, passive: true })
+    window.addEventListener('resize', dismiss)
+    return () => { window.removeEventListener('scroll', dismiss, { capture: true }); window.removeEventListener('resize', dismiss) }
+  }, [onClose])
+  return createPortal(
+    <MenuList id={id} label={label} items={items} onClose={onClose} initialFocus={initialFocus} listRef={list} className="row-action-menu" style={{ visibility: 'hidden' }} />,
+    document.body,
+  )
+}
+
+export type RowMenuConfig = {
+  /** Menu name, e.g. "Song actions". */
+  label: string
+  /** Name of the keyboard-focusable opener inside the row, e.g. "Actions for ‘Intro’". */
+  openerLabel: string
+  items: ActionMenuItem[]
+}
+
+type Open = { anchor: RowMenuAnchor; initial: 'first' | 'last' }
+type Press = { pointerId: number; x: number; y: number; row: HTMLElement }
+
+const inside = (event: { currentTarget: Element; target: EventTarget }) => event.currentTarget.contains(event.target as Node)
+const focusedElement = () => (document.activeElement instanceof HTMLElement && document.activeElement !== document.body ? document.activeElement : null)
+
+/**
+ * After a long press fired: swallow the trailing click (so a link under the finger does not navigate) and the
+ * Android `contextmenu` duplicate, until shortly after the finger lifts.
+ */
+function guardAfterLongPress() {
+  const swallow = (event: Event) => { event.preventDefault(); event.stopPropagation() }
+  const swallowClick = (event: Event) => { swallow(event); removeClick() }
+  const removeClick = () => document.removeEventListener('click', swallowClick, true)
+  const removeContext = () => document.removeEventListener('contextmenu', swallow, true)
+  let released = false
+  const release = () => {
+    if (released) return
+    released = true
+    document.removeEventListener('pointerup', release, true)
+    document.removeEventListener('pointercancel', release, true)
+    window.setTimeout(() => { removeClick(); removeContext() }, CLICK_GUARD_MS)
+  }
+  document.addEventListener('click', swallowClick, true)
+  document.addEventListener('contextmenu', swallow, true)
+  document.addEventListener('pointerup', release, true)
+  document.addEventListener('pointercancel', release, true)
+  window.setTimeout(() => { release(); removeClick(); removeContext() }, 5000) // fail-safe
+}
+
+/**
+ * Row-level contextual menu triggers: right-click, touch long-press and Shift+F10 / ContextMenu key, plus a named,
+ * keyboard-focusable opener button (visually hidden until focus/hover). Never touches clicks, links or scrolling:
+ * the returned `rowProps` only add handlers to the row element; `children` (opener + menu) go inside it.
+ * `config === null` disables everything.
+ */
+export function useRowMenu(config: RowMenuConfig | null): { rowProps: Record<string, unknown>; children: ReactNode } {
+  const [open, setOpen] = useState<Open | null>(null)
+  const press = useRef<(Press & { timer: number }) | null>(null)
+  const cancelScroll = useRef<(() => void) | null>(null)
+  const restore = useRef<HTMLElement | null>(null)
+
+  const show = useCallback((anchor: RowMenuAnchor, restoreTo: HTMLElement | null, initial: 'first' | 'last' = 'first') => {
+    restore.current = restoreTo
+    setOpen({ anchor, initial })
+  }, [])
+  const close = useCallback((restoreFocus: boolean) => {
+    setOpen(null)
+    if (restoreFocus && restore.current?.isConnected) restore.current.focus()
+  }, [])
+
+  const stopPress = useCallback(() => {
+    const current = press.current
+    if (current) window.clearTimeout(current.timer)
+    press.current = null
+    cancelScroll.current?.()
+    cancelScroll.current = null
+  }, [])
+  const endTouch = useCallback((row?: HTMLElement) => { stopPress(); delete (row ?? document.querySelector<HTMLElement>('[data-pressing]'))?.dataset.pressing }, [stopPress])
+  useEffect(() => () => { stopPress() }, [stopPress])
+
+  const fire = useCallback(() => {
+    const current = press.current
+    if (!current) return
+    stopPress()
+    const box = current.row.getBoundingClientRect()
+    guardAfterLongPress()
+    show({ x: box.left, y: box.bottom + 4, flipY: box.top }, focusedElement())
+  }, [show, stopPress])
+
+  if (!config) return { rowProps: {}, children: null }
+
+  const onContextMenu = (event: MouseEvent) => {
+    if (!inside(event)) return
+    if (event.shiftKey) return // the native menu stays reachable with Shift
+    event.preventDefault()
+    if (press.current) return fire() // Android: the native long-press contextmenu raced the timer
+    show({ x: event.clientX, y: event.clientY, flipY: event.clientY }, focusedElement())
+  }
+  const onPointerDown = (event: PointerEvent<HTMLElement>) => {
+    if (!inside(event) || event.pointerType !== 'touch') return
+    if (press.current) { endTouch(press.current.row); return } // a second pointer cancels
+    if (!event.isPrimary) return
+    const row = event.currentTarget
+    row.dataset.pressing = ''
+    const onScroll = () => endTouch(row)
+    window.addEventListener('scroll', onScroll, { capture: true, passive: true })
+    cancelScroll.current = () => window.removeEventListener('scroll', onScroll, { capture: true })
+    press.current = { pointerId: event.pointerId, x: event.clientX, y: event.clientY, row, timer: window.setTimeout(fire, LONG_PRESS_MS) }
+  }
+  const onPointerMove = (event: PointerEvent<HTMLElement>) => {
+    const current = press.current
+    if (!current || event.pointerId !== current.pointerId) return
+    if (Math.hypot(event.clientX - current.x, event.clientY - current.y) > LONG_PRESS_SLOP_PX) endTouch(current.row)
+  }
+  const onPointerEnd = (event: PointerEvent<HTMLElement>) => {
+    if (event.pointerType !== 'touch') return
+    endTouch(event.currentTarget)
+  }
+  const onKeyDown = (event: KeyboardEvent<HTMLElement>) => {
+    if (!inside(event)) return
+    if (!(event.key === 'ContextMenu' || (event.key === 'F10' && event.shiftKey))) return
+    event.preventDefault()
+    const target = event.target as HTMLElement
+    const box = target.getBoundingClientRect()
+    show({ x: box.left, y: box.bottom + 4, flipY: box.top }, target)
+  }
+
+  const onOpenerKey = (event: KeyboardEvent<HTMLButtonElement>) => {
+    if (event.key !== 'ArrowDown' && event.key !== 'ArrowUp') return
+    event.preventDefault()
+    event.stopPropagation()
+    const box = event.currentTarget.getBoundingClientRect()
+    show({ x: box.left, y: box.bottom + 4, flipY: box.top }, event.currentTarget, event.key === 'ArrowUp' ? 'last' : 'first')
+  }
+  const onOpenerClick = (event: MouseEvent<HTMLButtonElement>) => {
+    if (open) return close(false)
+    const box = event.currentTarget.getBoundingClientRect()
+    show({ x: box.left, y: box.bottom + 4, flipY: box.top }, event.currentTarget)
+  }
+
+  return {
+    rowProps: { onContextMenu, onPointerDown, onPointerMove, onPointerUp: onPointerEnd, onPointerCancel: onPointerEnd, onKeyDown },
+    children: <>
+      <button type="button" className="row-menu-opener" aria-label={config.openerLabel} aria-haspopup="menu" aria-expanded={open !== null}
+        aria-keyshortcuts="Shift+F10" onClick={onOpenerClick} onKeyDown={onOpenerKey}>
+        <Icon name="more_vert" size={20} />
+      </button>
+      {open && <RowActionMenu key={`${open.anchor.x}:${open.anchor.y}`} label={config.label} items={config.items} anchor={open.anchor} initialFocus={open.initial} onClose={close} />}
+    </>,
+  }
+}

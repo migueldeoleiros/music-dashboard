@@ -28,7 +28,7 @@ export function isAmbiguousCommitFailure(error: unknown): boolean {
 const base = '/api/merges/artists'
 const read = { credentials: 'same-origin', cache: 'no-store', headers: { Accept: 'application/json' } } as const
 
-async function send(url: string, init: RequestInit): Promise<Response> {
+export async function send(url: string, init: RequestInit): Promise<Response> {
   try {
     return await fetch(url, init)
   } catch (error) {
@@ -37,13 +37,13 @@ async function send(url: string, init: RequestInit): Promise<Response> {
   }
 }
 
-async function failure(response: Response): Promise<MergeRequestError> {
+export async function failure(response: Response): Promise<MergeRequestError> {
   const { code, details } = await readErrorBody(response)
   return new MergeRequestError(response.status, code, details)
 }
 
-async function getJson<T>(path: string, params: Record<string, string>, signal?: AbortSignal): Promise<T> {
-  const response = await send(`${base}/${path}?${new URLSearchParams(params)}`, { ...read, method: 'GET', signal })
+export async function getJson<T>(path: string, params: Record<string, string>, signal?: AbortSignal, root = base): Promise<T> {
+  const response = await send(`${root}/${path}?${new URLSearchParams(params)}`, { ...read, method: 'GET', signal })
   if (!response.ok) throw await failure(response)
   return await response.json() as T
 }
@@ -59,17 +59,24 @@ export function previewMerge(sourceKey: string, targetKey: string, signal?: Abor
 export type CommitParams = {
   preview: Pick<MergePreview, 'preview_token' | 'mapping_version'>; sourceKey: string; targetKey: string; idempotencyKey: string
   displayNameFrom?: DisplaySide; displayImageFrom?: DisplaySide
+  /** Item routes only (contract §6.5): exactly the separation ids the previewed warning listed. */
+  overrideSeparationIds?: number[]
 }
 
 /** POST is never retried here. Throws AuthRequiredError ONLY for 401 auth_required. */
 export async function commitMerge(p: CommitParams, signal?: AbortSignal): Promise<MergeResult> {
-  const response = await send(base, {
+  return await postCommit(base, {
+    source_key: p.sourceKey, target_key: p.targetKey, preview_token: p.preview.preview_token, mapping_version: p.preview.mapping_version,
+    idempotency_key: p.idempotencyKey, display_name_from: p.displayNameFrom ?? 'target', display_image_from: p.displayImageFrom ?? 'target',
+  } satisfies Schemas['MergeCommitRequest'], isMergeResult, signal)
+}
+
+/** Shared commit transport (artist and item routes): one POST, never retried; 401 auth_required -> AuthRequiredError. */
+export async function postCommit<T>(url: string, body: object, isResult: (value: unknown) => value is T, signal?: AbortSignal): Promise<T> {
+  const response = await send(url, {
     method: 'POST', signal, credentials: 'same-origin', cache: 'no-store',
     headers: { Accept: 'application/json', 'Content-Type': 'application/json' },
-    body: JSON.stringify({
-      source_key: p.sourceKey, target_key: p.targetKey, preview_token: p.preview.preview_token, mapping_version: p.preview.mapping_version,
-      idempotency_key: p.idempotencyKey, display_name_from: p.displayNameFrom ?? 'target', display_image_from: p.displayImageFrom ?? 'target',
-    } satisfies Schemas['MergeCommitRequest']),
+    body: JSON.stringify(body),
   })
   if (!response.ok) {
     const error = await failure(response)
@@ -77,8 +84,8 @@ export async function commitMerge(p: CommitParams, signal?: AbortSignal): Promis
     throw error
   }
   try {
-    const body: unknown = await response.json()
-    if (isMergeResult(body)) return body
+    const result: unknown = await response.json()
+    if (isResult(result)) return result
   } catch { /* fall through */ }
   // Success headers but an unreadable/unexpected body: the outcome is unknown, so only a same-key check is safe.
   throw new MergeRequestError(null, null)
