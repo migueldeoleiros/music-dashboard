@@ -228,6 +228,57 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/merges/albums": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Commit */
+        post: operations["commitAlbumMerge"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/merges/albums/candidates": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Candidates */
+        get: operations["searchAlbumMergeCandidates"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/merges/albums/preview": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Preview */
+        get: operations["previewAlbumMerge"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/merges/artists": {
         parameters: {
             query?: never;
@@ -271,6 +322,57 @@ export interface paths {
         };
         /** Preview */
         get: operations["previewMerge"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/merges/songs": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Commit */
+        post: operations["commitSongMerge"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/merges/songs/candidates": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Candidates */
+        get: operations["searchSongMergeCandidates"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/merges/songs/preview": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Preview */
+        get: operations["previewSongMerge"];
         put?: never;
         post?: never;
         delete?: never;
@@ -459,6 +561,7 @@ export interface components {
         };
         /** ArtistRankedItem */
         ArtistRankedItem: {
+            action?: components["schemas"]["ItemAction"] | null;
             /** Image Url */
             image_url?: string | null;
             /** Key */
@@ -744,6 +847,7 @@ export interface components {
         };
         /** HistoryItem */
         HistoryItem: {
+            action?: components["schemas"]["ItemAction"] | null;
             /** Album */
             album?: string | null;
             /** Artists */
@@ -765,6 +869,261 @@ export interface components {
             next_cursor: string | null;
             /** Timezone */
             timezone: string;
+        };
+        /**
+         * ItemAction
+         * @description Exactly one of merge_source_key / unavailable_code is non-null (§3.1).
+         */
+        ItemAction: {
+            /**
+             * Entity Type
+             * @enum {string}
+             */
+            entity_type: "song" | "album";
+            /** Merge Source Key */
+            merge_source_key: string | null;
+            /** Unavailable Code */
+            unavailable_code: ("missing_title" | "missing_artist" | "ambiguous_artist" | "check_unavailable") | null;
+            /** Unavailable Reason */
+            unavailable_reason?: string | null;
+        };
+        /** ItemMergeCandidate */
+        ItemMergeCandidate: {
+            /** Album */
+            album: string | null;
+            /** Alternate Labels */
+            alternate_labels: string[];
+            /** Artists */
+            artists: string[];
+            /** Duration Ms */
+            duration_ms: number | null;
+            /** First Year */
+            first_year: number | null;
+            /** Group Size */
+            group_size: number;
+            /** Image Url */
+            image_url: string | null;
+            /** Key */
+            key: string;
+            /**
+             * Kind
+             * @enum {string}
+             */
+            kind: "mbid" | "name";
+            /** Label */
+            label: string;
+            /** Last Year */
+            last_year: number | null;
+            /** Listens */
+            listens: number;
+            /**
+             * Match
+             * @enum {string}
+             */
+            match: "exact" | "prefix" | "word_prefix" | "substring" | "fuzzy";
+            /** Matched Alias */
+            matched_alias: string | null;
+            /** Mbid */
+            mbid: string | null;
+            /** Track Count */
+            track_count: number | null;
+        };
+        /** ItemMergeCandidatesResponse */
+        ItemMergeCandidatesResponse: {
+            /** Items */
+            items: components["schemas"]["ItemMergeCandidate"][];
+            /** Mapping Version */
+            mapping_version: string;
+            /**
+             * Scope
+             * @enum {string}
+             */
+            scope: "artist" | "all";
+            /**
+             * Search Mode
+             * @enum {string}
+             */
+            search_mode: "fuzzy" | "prefix";
+            /** Truncated */
+            truncated: boolean;
+        };
+        /** ItemMergeCommitRequest */
+        ItemMergeCommitRequest: {
+            /**
+             * Display Image From
+             * @default target
+             * @enum {string}
+             */
+            display_image_from: "source" | "target";
+            /**
+             * Display Name From
+             * @default target
+             * @enum {string}
+             */
+            display_name_from: "source" | "target";
+            /**
+             * Idempotency Key
+             * Format: uuid
+             */
+            idempotency_key: string;
+            /** Mapping Version */
+            mapping_version: string;
+            /** Override Separation Ids */
+            override_separation_ids?: number[];
+            /** Preview Token */
+            preview_token: string;
+            /** Source Key */
+            source_key: string;
+            /** Target Key */
+            target_key: string;
+        };
+        /** ItemMergeIdentity */
+        ItemMergeIdentity: {
+            /** Album */
+            album: string | null;
+            /** Alternate Labels */
+            alternate_labels: string[];
+            /** Artists */
+            artists: string[];
+            /** Duration Ms */
+            duration_ms: number | null;
+            /** First Year */
+            first_year: number | null;
+            /** Group Size */
+            group_size: number;
+            /**
+             * Image Source
+             * @enum {string}
+             */
+            image_source: "own" | "fallback" | "none";
+            /** Image Url */
+            image_url: string | null;
+            /** Is Canonical */
+            is_canonical: boolean;
+            /** Key */
+            key: string;
+            /**
+             * Kind
+             * @enum {string}
+             */
+            kind: "mbid" | "name";
+            /** Label */
+            label: string;
+            /** Last Year */
+            last_year: number | null;
+            /** Listens */
+            listens: number;
+            /** Mbid */
+            mbid: string | null;
+            /** Members */
+            members: components["schemas"]["ItemMergeMember"][];
+            /** Track Count */
+            track_count: number | null;
+        };
+        /** ItemMergeImpact */
+        ItemMergeImpact: {
+            /** Group Size After */
+            group_size_after: number;
+            /** Listens Source */
+            listens_source: number;
+            /** Listens Target */
+            listens_target: number;
+        };
+        /** ItemMergeMember */
+        ItemMergeMember: {
+            /** Artists */
+            artists: string[];
+            /** Key */
+            key: string;
+            /** Label */
+            label: string;
+        };
+        /** ItemMergePreview */
+        ItemMergePreview: {
+            /**
+             * Direction
+             * @default source_into_target
+             * @constant
+             */
+            direction: "source_into_target";
+            /**
+             * @default {
+             *       "image_from": "target",
+             *       "name_from": "target"
+             *     }
+             */
+            display_defaults: components["schemas"]["MergeDisplayDefaults"];
+            /** Expires In */
+            expires_in: number;
+            impact: components["schemas"]["ItemMergeImpact"];
+            /** Mapping Version */
+            mapping_version: string;
+            /** Preview Token */
+            preview_token: string;
+            source: components["schemas"]["ItemMergeIdentity"];
+            target: components["schemas"]["ItemMergeIdentity"];
+            /** Warnings */
+            warnings: components["schemas"]["ItemMergeWarning"][];
+        };
+        /** ItemMergeResult */
+        ItemMergeResult: {
+            /** Canonical Key */
+            canonical_key: string;
+            /**
+             * Display Image From
+             * @enum {string}
+             */
+            display_image_from: "source" | "target";
+            /** Display Image Key */
+            display_image_key: string;
+            /**
+             * Display Name From
+             * @enum {string}
+             */
+            display_name_from: "source" | "target";
+            /** Display Name Key */
+            display_name_key: string;
+            /**
+             * Entity Type
+             * @enum {string}
+             */
+            entity_type: "song" | "album";
+            /** Mapping Version */
+            mapping_version: string;
+            /** Operation Id */
+            operation_id: number;
+            /** Overridden Separation Ids */
+            overridden_separation_ids: number[];
+            /** Replayed */
+            replayed: boolean;
+            /** Source Key */
+            source_key: string;
+            /**
+             * Status
+             * @enum {string}
+             */
+            status: "active" | "undone";
+            /** Target Key */
+            target_key: string;
+        };
+        /** ItemMergeWarning */
+        ItemMergeWarning: {
+            /**
+             * Code
+             * @enum {string}
+             */
+            code: "different_artist" | "different_title" | "group_moves" | "separation_conflict";
+            /** Message */
+            message: string;
+            /** Pairs */
+            pairs: components["schemas"]["SeparationPair"][];
+            /** Separation Ids */
+            separation_ids: number[];
+            /**
+             * Severity
+             * @enum {string}
+             */
+            severity: "info" | "override_required";
         };
         /** MergeCandidate */
         MergeCandidate: {
@@ -1031,6 +1390,7 @@ export interface components {
         };
         /** PublicSong */
         PublicSong: {
+            action?: components["schemas"]["ItemAction"] | null;
             /** Album */
             album?: string | null;
             /** Artists */
@@ -1042,6 +1402,8 @@ export interface components {
         };
         /** RankedEntity */
         RankedEntity: {
+            /** @description Merge action for track/album rows; null otherwise */
+            action?: components["schemas"]["ItemAction"] | null;
             /**
              * Image Url
              * @description Artwork URL; null until artwork enrichment (placeholder)
@@ -1137,6 +1499,24 @@ export interface components {
              * @enum {string}
              */
             status: "idle" | "pending" | "running" | "succeeded" | "failed" | "expired" | "deferred";
+        };
+        /** SeparationAtom */
+        SeparationAtom: {
+            /** Artists */
+            artists: string[];
+            /** Atom */
+            atom: string;
+            /** Label */
+            label: string;
+            /** Year */
+            year: number | null;
+        };
+        /** SeparationPair */
+        SeparationPair: {
+            a: components["schemas"]["SeparationAtom"];
+            b: components["schemas"]["SeparationAtom"];
+            /** Separation Id */
+            separation_id: number;
         };
         /** SummaryResponse */
         SummaryResponse: {
@@ -1835,6 +2215,213 @@ export interface operations {
             };
         };
     };
+    commitAlbumMerge: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ItemMergeCommitRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ItemMergeResult"];
+                };
+            };
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ItemMergeResult"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RefreshError"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RefreshError"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RefreshError"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RefreshError"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RefreshError"];
+                };
+            };
+            /** @description Service Unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RefreshError"];
+                };
+            };
+        };
+    };
+    searchAlbumMergeCandidates: {
+        parameters: {
+            query: {
+                source_key: string;
+                q: string;
+                limit?: number;
+                scope?: "artist" | "all";
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ItemMergeCandidatesResponse"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RefreshError"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RefreshError"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RefreshError"];
+                };
+            };
+            /** @description Service Unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RefreshError"];
+                };
+            };
+        };
+    };
+    previewAlbumMerge: {
+        parameters: {
+            query: {
+                source_key: string;
+                target_key: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ItemMergePreview"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RefreshError"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RefreshError"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RefreshError"];
+                };
+            };
+            /** @description Service Unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RefreshError"];
+                };
+            };
+        };
+    };
     commitMerge: {
         parameters: {
             query?: never;
@@ -2001,6 +2588,213 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["MergePreview"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RefreshError"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RefreshError"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RefreshError"];
+                };
+            };
+            /** @description Service Unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RefreshError"];
+                };
+            };
+        };
+    };
+    commitSongMerge: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ItemMergeCommitRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ItemMergeResult"];
+                };
+            };
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ItemMergeResult"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RefreshError"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RefreshError"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RefreshError"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RefreshError"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RefreshError"];
+                };
+            };
+            /** @description Service Unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RefreshError"];
+                };
+            };
+        };
+    };
+    searchSongMergeCandidates: {
+        parameters: {
+            query: {
+                source_key: string;
+                q: string;
+                limit?: number;
+                scope?: "artist" | "all";
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ItemMergeCandidatesResponse"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RefreshError"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RefreshError"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RefreshError"];
+                };
+            };
+            /** @description Service Unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RefreshError"];
+                };
+            };
+        };
+    };
+    previewSongMerge: {
+        parameters: {
+            query: {
+                source_key: string;
+                target_key: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ItemMergePreview"];
                 };
             };
             /** @description Bad Request */

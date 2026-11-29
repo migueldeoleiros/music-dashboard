@@ -4,6 +4,7 @@ from typing import Literal
 
 from pydantic import Field
 
+from music_dashboard.presentation.api.schemas.merge_items import ItemAction
 from music_dashboard.presentation.api.schemas.statistics import ContractModel, HeatmapCell
 
 
@@ -24,6 +25,7 @@ class PublicSong(ContractModel):
     artists: list[ArtistCredit]
     album: str | None = None
     image_url: str | None = None
+    action: ItemAction | None = None
 
 
 class HistoryItem(PublicSong):
@@ -52,6 +54,7 @@ class ArtistRankedItem(ContractModel):
     label: str
     listens: int = Field(ge=0)
     image_url: str | None = None
+    action: ItemAction | None = None
 
 
 class ArtistRankingPage(ContractModel):

@@ -5,6 +5,8 @@ from typing import Annotated, Literal
 
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 
+from music_dashboard.presentation.api.schemas.merge_items import ItemAction
+
 Dimension = Literal["artists", "albums", "tracks", "genres", "countries", "listens"]
 NonNegative = Annotated[float, Field(ge=0)]
 
@@ -60,6 +62,9 @@ class RankedEntity(ContractModel):
     image_url: str | None = Field(
         default=None,
         description="Artwork URL; null until artwork enrichment (placeholder)",
+    )
+    action: ItemAction | None = Field(
+        default=None, description="Merge action for track/album rows; null otherwise"
     )
 
 

@@ -15,6 +15,8 @@ class Settings(BaseSettings):
     # Comma-separated CIDRs of the immediate proxy peer(s). X-Music-Client-IP is honoured only when
     # the TCP peer is inside; empty = trust nobody (the peer address is the client identity).
     trusted_proxy_peers: str = ""
+    # Song/album merge routes answer from contracts/fixtures (frontend integration only).
+    item_merge_fixtures: bool = False
 
 
 settings = Settings()
