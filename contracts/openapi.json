@@ -115,6 +115,16 @@
       "ArtistRankedItem": {
         "additionalProperties": false,
         "properties": {
+          "action": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ItemAction"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "image_url": {
             "anyOf": [
               {
@@ -819,6 +829,16 @@
       "HistoryItem": {
         "additionalProperties": false,
         "properties": {
+          "action": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ItemAction"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "album": {
             "anyOf": [
               {
@@ -902,6 +922,754 @@
           "timezone"
         ],
         "title": "HistoryPage",
+        "type": "object"
+      },
+      "ItemAction": {
+        "additionalProperties": false,
+        "description": "Exactly one of merge_source_key / unavailable_code is non-null (\u00a73.1).",
+        "properties": {
+          "entity_type": {
+            "enum": [
+              "song",
+              "album"
+            ],
+            "title": "Entity Type",
+            "type": "string"
+          },
+          "merge_source_key": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Merge Source Key"
+          },
+          "unavailable_code": {
+            "anyOf": [
+              {
+                "enum": [
+                  "missing_title",
+                  "missing_artist",
+                  "ambiguous_artist",
+                  "check_unavailable"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Unavailable Code"
+          },
+          "unavailable_reason": {
+            "anyOf": [
+              {
+                "maxLength": 140,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Unavailable Reason"
+          }
+        },
+        "required": [
+          "entity_type",
+          "merge_source_key",
+          "unavailable_code"
+        ],
+        "title": "ItemAction",
+        "type": "object"
+      },
+      "ItemMergeCandidate": {
+        "additionalProperties": false,
+        "properties": {
+          "album": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Album"
+          },
+          "alternate_labels": {
+            "items": {
+              "type": "string"
+            },
+            "maxItems": 3,
+            "title": "Alternate Labels",
+            "type": "array"
+          },
+          "artists": {
+            "items": {
+              "type": "string"
+            },
+            "maxItems": 3,
+            "title": "Artists",
+            "type": "array"
+          },
+          "duration_ms": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Duration Ms"
+          },
+          "first_year": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "First Year"
+          },
+          "group_size": {
+            "title": "Group Size",
+            "type": "integer"
+          },
+          "image_url": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Image Url"
+          },
+          "key": {
+            "title": "Key",
+            "type": "string"
+          },
+          "kind": {
+            "enum": [
+              "mbid",
+              "name"
+            ],
+            "title": "Kind",
+            "type": "string"
+          },
+          "label": {
+            "title": "Label",
+            "type": "string"
+          },
+          "last_year": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Last Year"
+          },
+          "listens": {
+            "title": "Listens",
+            "type": "integer"
+          },
+          "match": {
+            "enum": [
+              "exact",
+              "prefix",
+              "word_prefix",
+              "substring",
+              "fuzzy"
+            ],
+            "title": "Match",
+            "type": "string"
+          },
+          "matched_alias": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Matched Alias"
+          },
+          "mbid": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Mbid"
+          },
+          "track_count": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Track Count"
+          }
+        },
+        "required": [
+          "key",
+          "label",
+          "kind",
+          "mbid",
+          "listens",
+          "alternate_labels",
+          "matched_alias",
+          "match",
+          "artists",
+          "album",
+          "first_year",
+          "last_year",
+          "track_count",
+          "duration_ms",
+          "group_size",
+          "image_url"
+        ],
+        "title": "ItemMergeCandidate",
+        "type": "object"
+      },
+      "ItemMergeCandidatesResponse": {
+        "additionalProperties": false,
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/ItemMergeCandidate"
+            },
+            "title": "Items",
+            "type": "array"
+          },
+          "mapping_version": {
+            "title": "Mapping Version",
+            "type": "string"
+          },
+          "scope": {
+            "enum": [
+              "artist",
+              "all"
+            ],
+            "title": "Scope",
+            "type": "string"
+          },
+          "search_mode": {
+            "enum": [
+              "fuzzy",
+              "prefix"
+            ],
+            "title": "Search Mode",
+            "type": "string"
+          },
+          "truncated": {
+            "title": "Truncated",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "items",
+          "truncated",
+          "search_mode",
+          "scope",
+          "mapping_version"
+        ],
+        "title": "ItemMergeCandidatesResponse",
+        "type": "object"
+      },
+      "ItemMergeCommitRequest": {
+        "additionalProperties": false,
+        "properties": {
+          "display_image_from": {
+            "default": "target",
+            "enum": [
+              "source",
+              "target"
+            ],
+            "title": "Display Image From",
+            "type": "string"
+          },
+          "display_name_from": {
+            "default": "target",
+            "enum": [
+              "source",
+              "target"
+            ],
+            "title": "Display Name From",
+            "type": "string"
+          },
+          "idempotency_key": {
+            "format": "uuid",
+            "title": "Idempotency Key",
+            "type": "string"
+          },
+          "mapping_version": {
+            "pattern": "^[0-9]{1,18}$",
+            "title": "Mapping Version",
+            "type": "string"
+          },
+          "override_separation_ids": {
+            "items": {
+              "type": "integer"
+            },
+            "maxItems": 200,
+            "title": "Override Separation Ids",
+            "type": "array"
+          },
+          "preview_token": {
+            "maxLength": 2048,
+            "title": "Preview Token",
+            "type": "string"
+          },
+          "source_key": {
+            "title": "Source Key",
+            "type": "string"
+          },
+          "target_key": {
+            "title": "Target Key",
+            "type": "string"
+          }
+        },
+        "required": [
+          "source_key",
+          "target_key",
+          "preview_token",
+          "mapping_version",
+          "idempotency_key"
+        ],
+        "title": "ItemMergeCommitRequest",
+        "type": "object"
+      },
+      "ItemMergeIdentity": {
+        "additionalProperties": false,
+        "properties": {
+          "album": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Album"
+          },
+          "alternate_labels": {
+            "items": {
+              "type": "string"
+            },
+            "maxItems": 3,
+            "title": "Alternate Labels",
+            "type": "array"
+          },
+          "artists": {
+            "items": {
+              "type": "string"
+            },
+            "maxItems": 3,
+            "title": "Artists",
+            "type": "array"
+          },
+          "duration_ms": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Duration Ms"
+          },
+          "first_year": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "First Year"
+          },
+          "group_size": {
+            "title": "Group Size",
+            "type": "integer"
+          },
+          "image_source": {
+            "enum": [
+              "own",
+              "fallback",
+              "none"
+            ],
+            "title": "Image Source",
+            "type": "string"
+          },
+          "image_url": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Image Url"
+          },
+          "is_canonical": {
+            "title": "Is Canonical",
+            "type": "boolean"
+          },
+          "key": {
+            "title": "Key",
+            "type": "string"
+          },
+          "kind": {
+            "enum": [
+              "mbid",
+              "name"
+            ],
+            "title": "Kind",
+            "type": "string"
+          },
+          "label": {
+            "title": "Label",
+            "type": "string"
+          },
+          "last_year": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Last Year"
+          },
+          "listens": {
+            "title": "Listens",
+            "type": "integer"
+          },
+          "mbid": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Mbid"
+          },
+          "members": {
+            "items": {
+              "$ref": "#/components/schemas/ItemMergeMember"
+            },
+            "maxItems": 10,
+            "title": "Members",
+            "type": "array"
+          },
+          "track_count": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Track Count"
+          }
+        },
+        "required": [
+          "key",
+          "label",
+          "kind",
+          "mbid",
+          "listens",
+          "alternate_labels",
+          "artists",
+          "album",
+          "first_year",
+          "last_year",
+          "track_count",
+          "duration_ms",
+          "group_size",
+          "image_url",
+          "members",
+          "image_source",
+          "is_canonical"
+        ],
+        "title": "ItemMergeIdentity",
+        "type": "object"
+      },
+      "ItemMergeImpact": {
+        "additionalProperties": false,
+        "properties": {
+          "group_size_after": {
+            "title": "Group Size After",
+            "type": "integer"
+          },
+          "listens_source": {
+            "title": "Listens Source",
+            "type": "integer"
+          },
+          "listens_target": {
+            "title": "Listens Target",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "listens_source",
+          "listens_target",
+          "group_size_after"
+        ],
+        "title": "ItemMergeImpact",
+        "type": "object"
+      },
+      "ItemMergeMember": {
+        "additionalProperties": false,
+        "properties": {
+          "artists": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Artists",
+            "type": "array"
+          },
+          "key": {
+            "title": "Key",
+            "type": "string"
+          },
+          "label": {
+            "title": "Label",
+            "type": "string"
+          }
+        },
+        "required": [
+          "key",
+          "label",
+          "artists"
+        ],
+        "title": "ItemMergeMember",
+        "type": "object"
+      },
+      "ItemMergePreview": {
+        "additionalProperties": false,
+        "properties": {
+          "direction": {
+            "const": "source_into_target",
+            "default": "source_into_target",
+            "title": "Direction",
+            "type": "string"
+          },
+          "display_defaults": {
+            "$ref": "#/components/schemas/MergeDisplayDefaults",
+            "default": {
+              "image_from": "target",
+              "name_from": "target"
+            }
+          },
+          "expires_in": {
+            "title": "Expires In",
+            "type": "integer"
+          },
+          "impact": {
+            "$ref": "#/components/schemas/ItemMergeImpact"
+          },
+          "mapping_version": {
+            "title": "Mapping Version",
+            "type": "string"
+          },
+          "preview_token": {
+            "title": "Preview Token",
+            "type": "string"
+          },
+          "source": {
+            "$ref": "#/components/schemas/ItemMergeIdentity"
+          },
+          "target": {
+            "$ref": "#/components/schemas/ItemMergeIdentity"
+          },
+          "warnings": {
+            "items": {
+              "$ref": "#/components/schemas/ItemMergeWarning"
+            },
+            "title": "Warnings",
+            "type": "array"
+          }
+        },
+        "required": [
+          "source",
+          "target",
+          "mapping_version",
+          "impact",
+          "warnings",
+          "preview_token",
+          "expires_in"
+        ],
+        "title": "ItemMergePreview",
+        "type": "object"
+      },
+      "ItemMergeResult": {
+        "additionalProperties": false,
+        "properties": {
+          "canonical_key": {
+            "title": "Canonical Key",
+            "type": "string"
+          },
+          "display_image_from": {
+            "enum": [
+              "source",
+              "target"
+            ],
+            "title": "Display Image From",
+            "type": "string"
+          },
+          "display_image_key": {
+            "title": "Display Image Key",
+            "type": "string"
+          },
+          "display_name_from": {
+            "enum": [
+              "source",
+              "target"
+            ],
+            "title": "Display Name From",
+            "type": "string"
+          },
+          "display_name_key": {
+            "title": "Display Name Key",
+            "type": "string"
+          },
+          "entity_type": {
+            "enum": [
+              "song",
+              "album"
+            ],
+            "title": "Entity Type",
+            "type": "string"
+          },
+          "mapping_version": {
+            "title": "Mapping Version",
+            "type": "string"
+          },
+          "operation_id": {
+            "title": "Operation Id",
+            "type": "integer"
+          },
+          "overridden_separation_ids": {
+            "items": {
+              "type": "integer"
+            },
+            "title": "Overridden Separation Ids",
+            "type": "array"
+          },
+          "replayed": {
+            "title": "Replayed",
+            "type": "boolean"
+          },
+          "source_key": {
+            "title": "Source Key",
+            "type": "string"
+          },
+          "status": {
+            "enum": [
+              "active",
+              "undone"
+            ],
+            "title": "Status",
+            "type": "string"
+          },
+          "target_key": {
+            "title": "Target Key",
+            "type": "string"
+          }
+        },
+        "required": [
+          "operation_id",
+          "source_key",
+          "target_key",
+          "canonical_key",
+          "mapping_version",
+          "replayed",
+          "status",
+          "display_name_from",
+          "display_image_from",
+          "display_name_key",
+          "display_image_key",
+          "entity_type",
+          "overridden_separation_ids"
+        ],
+        "title": "ItemMergeResult",
+        "type": "object"
+      },
+      "ItemMergeWarning": {
+        "additionalProperties": false,
+        "properties": {
+          "code": {
+            "enum": [
+              "different_artist",
+              "different_title",
+              "group_moves",
+              "separation_conflict"
+            ],
+            "title": "Code",
+            "type": "string"
+          },
+          "message": {
+            "title": "Message",
+            "type": "string"
+          },
+          "pairs": {
+            "items": {
+              "$ref": "#/components/schemas/SeparationPair"
+            },
+            "title": "Pairs",
+            "type": "array"
+          },
+          "separation_ids": {
+            "items": {
+              "type": "integer"
+            },
+            "title": "Separation Ids",
+            "type": "array"
+          },
+          "severity": {
+            "enum": [
+              "info",
+              "override_required"
+            ],
+            "title": "Severity",
+            "type": "string"
+          }
+        },
+        "required": [
+          "code",
+          "message",
+          "severity",
+          "separation_ids",
+          "pairs"
+        ],
+        "title": "ItemMergeWarning",
         "type": "object"
       },
       "MergeCandidate": {
@@ -1613,6 +2381,16 @@
       "PublicSong": {
         "additionalProperties": false,
         "properties": {
+          "action": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ItemAction"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "album": {
             "anyOf": [
               {
@@ -1657,6 +2435,17 @@
       "RankedEntity": {
         "additionalProperties": false,
         "properties": {
+          "action": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ItemAction"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Merge action for track/album rows; null otherwise"
+          },
           "image_url": {
             "anyOf": [
               {
@@ -1923,6 +2712,67 @@
           "status"
         ],
         "title": "RefreshStatus",
+        "type": "object"
+      },
+      "SeparationAtom": {
+        "additionalProperties": false,
+        "properties": {
+          "artists": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Artists",
+            "type": "array"
+          },
+          "atom": {
+            "title": "Atom",
+            "type": "string"
+          },
+          "label": {
+            "title": "Label",
+            "type": "string"
+          },
+          "year": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Year"
+          }
+        },
+        "required": [
+          "atom",
+          "label",
+          "artists",
+          "year"
+        ],
+        "title": "SeparationAtom",
+        "type": "object"
+      },
+      "SeparationPair": {
+        "additionalProperties": false,
+        "properties": {
+          "a": {
+            "$ref": "#/components/schemas/SeparationAtom"
+          },
+          "b": {
+            "$ref": "#/components/schemas/SeparationAtom"
+          },
+          "separation_id": {
+            "title": "Separation Id",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "separation_id",
+          "a",
+          "b"
+        ],
+        "title": "SeparationPair",
         "type": "object"
       },
       "SummaryResponse": {
@@ -3217,6 +4067,299 @@
         ]
       }
     },
+    "/api/merges/albums": {
+      "post": {
+        "operationId": "commitAlbumMerge",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ItemMergeCommitRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ItemMergeResult"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ItemMergeResult"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RefreshError"
+                }
+              }
+            },
+            "description": "Bad Request"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RefreshError"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RefreshError"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RefreshError"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RefreshError"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RefreshError"
+                }
+              }
+            },
+            "description": "Service Unavailable"
+          }
+        },
+        "summary": "Commit",
+        "tags": [
+          "merge"
+        ]
+      }
+    },
+    "/api/merges/albums/candidates": {
+      "get": {
+        "operationId": "searchAlbumMergeCandidates",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "source_key",
+            "required": true,
+            "schema": {
+              "maxLength": 1100,
+              "title": "Source Key",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "q",
+            "required": true,
+            "schema": {
+              "maxLength": 400,
+              "title": "Q",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "default": 10,
+              "maximum": 20,
+              "minimum": 1,
+              "title": "Limit",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "scope",
+            "required": false,
+            "schema": {
+              "default": "artist",
+              "enum": [
+                "artist",
+                "all"
+              ],
+              "title": "Scope",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ItemMergeCandidatesResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RefreshError"
+                }
+              }
+            },
+            "description": "Bad Request"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RefreshError"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RefreshError"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RefreshError"
+                }
+              }
+            },
+            "description": "Service Unavailable"
+          }
+        },
+        "summary": "Candidates",
+        "tags": [
+          "merge"
+        ]
+      }
+    },
+    "/api/merges/albums/preview": {
+      "get": {
+        "operationId": "previewAlbumMerge",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "source_key",
+            "required": true,
+            "schema": {
+              "maxLength": 1100,
+              "title": "Source Key",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "target_key",
+            "required": true,
+            "schema": {
+              "maxLength": 1100,
+              "title": "Target Key",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ItemMergePreview"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RefreshError"
+                }
+              }
+            },
+            "description": "Bad Request"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RefreshError"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RefreshError"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RefreshError"
+                }
+              }
+            },
+            "description": "Service Unavailable"
+          }
+        },
+        "summary": "Preview",
+        "tags": [
+          "merge"
+        ]
+      }
+    },
     "/api/merges/artists": {
       "post": {
         "operationId": "commitMerge",
@@ -3444,6 +4587,299 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/MergePreview"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RefreshError"
+                }
+              }
+            },
+            "description": "Bad Request"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RefreshError"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RefreshError"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RefreshError"
+                }
+              }
+            },
+            "description": "Service Unavailable"
+          }
+        },
+        "summary": "Preview",
+        "tags": [
+          "merge"
+        ]
+      }
+    },
+    "/api/merges/songs": {
+      "post": {
+        "operationId": "commitSongMerge",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ItemMergeCommitRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ItemMergeResult"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ItemMergeResult"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RefreshError"
+                }
+              }
+            },
+            "description": "Bad Request"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RefreshError"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RefreshError"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RefreshError"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RefreshError"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RefreshError"
+                }
+              }
+            },
+            "description": "Service Unavailable"
+          }
+        },
+        "summary": "Commit",
+        "tags": [
+          "merge"
+        ]
+      }
+    },
+    "/api/merges/songs/candidates": {
+      "get": {
+        "operationId": "searchSongMergeCandidates",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "source_key",
+            "required": true,
+            "schema": {
+              "maxLength": 1100,
+              "title": "Source Key",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "q",
+            "required": true,
+            "schema": {
+              "maxLength": 400,
+              "title": "Q",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "default": 10,
+              "maximum": 20,
+              "minimum": 1,
+              "title": "Limit",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "scope",
+            "required": false,
+            "schema": {
+              "default": "artist",
+              "enum": [
+                "artist",
+                "all"
+              ],
+              "title": "Scope",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ItemMergeCandidatesResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RefreshError"
+                }
+              }
+            },
+            "description": "Bad Request"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RefreshError"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RefreshError"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RefreshError"
+                }
+              }
+            },
+            "description": "Service Unavailable"
+          }
+        },
+        "summary": "Candidates",
+        "tags": [
+          "merge"
+        ]
+      }
+    },
+    "/api/merges/songs/preview": {
+      "get": {
+        "operationId": "previewSongMerge",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "source_key",
+            "required": true,
+            "schema": {
+              "maxLength": 1100,
+              "title": "Source Key",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "target_key",
+            "required": true,
+            "schema": {
+              "maxLength": 1100,
+              "title": "Target Key",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ItemMergePreview"
                 }
               }
             },

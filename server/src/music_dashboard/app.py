@@ -91,6 +91,14 @@ def public_openapi() -> dict[str, Any]:
     for name, definition in request_schema.pop("$defs", {}).items():
         schema["components"]["schemas"].setdefault(name, definition)
     schema["components"]["schemas"]["MergeCommitRequest"] = request_schema
+    from music_dashboard.presentation.api.schemas.merge_items import ItemMergeCommitRequest
+
+    item_schema = ItemMergeCommitRequest.model_json_schema(
+        ref_template="#/components/schemas/{model}"
+    )
+    for name, definition in item_schema.pop("$defs", {}).items():
+        schema["components"]["schemas"].setdefault(name, definition)
+    schema["components"]["schemas"]["ItemMergeCommitRequest"] = item_schema
     return schema
 
 

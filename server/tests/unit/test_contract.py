@@ -46,7 +46,7 @@ def test_all_chart_families_and_get_only() -> None:
         and not p.startswith("/api/merges/")
     }
     assert len(paths) == 13
-    assert len(all_paths) == 24
+    assert len(all_paths) == 30
     assert "/api/countries/{code}/artists" in paths
     for path, operations in paths.items():
         assert set(operations) == {"get"}
