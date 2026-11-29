@@ -55,8 +55,12 @@ The table above is the first measurement (p95 147.7 ms, worst case 163.5 ms). `r
 `entity_row_projection` although `rows00` already carries it (`unresolved` is that join's NULL test);
 removing the join leaves results identical and gives **p50 10.4 ms, p95 114-120 ms, max 128-130 ms**
 (`title 9`, `scope=all`, ~11k matching atoms: 164 -> ~120 ms). The remaining cost is the per-root
-window over every match before the 200-row cap; capping earlier would change which aliases survive the
-`ALIASES_PER_ROOT` rule, so it is not done.
+window over every match before the 200-row cap. **Superseded by the per-branch window**: each match
+branch now applies liveness, scope and source-group exclusion and then stops at `BRANCH_WINDOW` (1000)
+rows, setting `truncated` when it overflows. Measured at 200k atoms: p95 22.5 ms, max 36.9 ms
+(`title 9`/`scope=all` 18 ms median, was ~120), and a prefix matching ALL 200k atoms 28-30 ms (it was
+above the 2 s statement timeout before). Trade-off: in an overflowing branch the retained rows are the
+index's first rows, not the most listened; `truncated=true` tells the UI to refine the query.
 
 Fuzzy mode (pg_trgm GIN index `ix_entity_identity_index_fold_trgm`, 200k folds, created by
 `enable-search`): the plan uses bitmap index scans only, with no seq scan of `entity_identity_index`

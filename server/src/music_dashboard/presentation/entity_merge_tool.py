@@ -211,7 +211,7 @@ def cmd_find(engine: Engine, args: argparse.Namespace) -> int:
                 """SELECT i.key, i.label, i.artist_label, i.album_label, i.track_count, i.listens,
                           i.first_at, p.row_key
                      FROM entity_identity_index i
-                     LEFT JOIN entity_row_projection p ON p.entity_type = i.entity_type AND p.atom = i.key
+                     LEFT JOIN entity_row_projection p ON p.entity_type = i.entity_type AND p.atom = i.key AND p.is_dominant
                     WHERE i.entity_type = :t AND i.listens > 0
                       AND (i.fold LIKE :q ESCAPE '\\' OR i.key = :raw)
                       AND (CAST(:a AS text) IS NULL OR i.artist_keys @> ARRAY[CAST(:a AS text)])
@@ -232,7 +232,10 @@ def cmd_show(engine: Engine, args: argparse.Namespace) -> int:
     t, key = args.type, args.key
     with engine.connect() as c:
         row = c.execute(
-            text("SELECT row_key FROM entity_row_projection WHERE entity_type = :t AND atom = :k"),
+            text(
+                "SELECT row_key FROM entity_row_projection WHERE entity_type = :t AND atom = :k "
+                "ORDER BY is_dominant DESC, dominant_occurrences DESC LIMIT 1"
+            ),
             {"t": t, "k": key},
         ).scalar_one_or_none()
         root = c.execute(

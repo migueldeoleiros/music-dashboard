@@ -71,6 +71,18 @@ def test_candidates_p95_at_200k_atoms(migrated_db, admin_url, api_url):
     )
     assert p95 < 150
 
+    # Extreme prefix: EVERY atom matches (200k matches before the 200-row cap). The contract bound is
+    # time (statement_timeout 2 s in the candidate snapshot), not rows visited: 16.4 as amended.
+    ext = []
+    for _ in range(10):
+        t0 = time.perf_counter()
+        res = search.search_items("song", "title", 10, source_key=src, scope="all")
+        ext.append((time.perf_counter() - t0) * 1000)
+    print(
+        f"PERF extreme prefix (200k matches) median={statistics.median(ext):.0f}ms max={max(ext):.0f}ms"
+    )
+    assert res.truncated and max(ext) < 2000
+
     # Fuzzy mode: index-driven plan (no seq scan of the identity index) on varied folds.
     with eng.begin() as c:
         c.execute(text("CREATE EXTENSION IF NOT EXISTS pg_trgm"))

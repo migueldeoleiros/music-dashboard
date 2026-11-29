@@ -1,9 +1,11 @@
 # ruff: noqa: E501
 """`entity_row_projection` / `entity_bucket_primary` writer for songs and albums (contract §16.1, §16.4).
 
-Per atom (song = recording MBID else Pair key; album = coalesce(rg, rel) id else Pair key) the
-LEGACY key is the key the Phase 2 (artist-map-aware) reader emits for the DOMINANT key of the atom's
-listens. It is computed by the very statement text readers use (`COMMON_MAPPED`, imported read-only;
+Per (atom, legacy key) MEMBERSHIP (song atom = recording MBID else Pair key; album atom =
+coalesce(rg, rel) id else Pair key) the LEGACY key is the key the Phase 2 (artist-map-aware) reader
+emits for that atom's listens in that tier; an atom whose listens fall in several tiers has one row
+per tier (`dominant_occurrences` = its listens in that tier) and the partition/separation applies to
+every one of them. `is_dominant` marks the tier with most listens: search/eligibility display only. It is computed by the very statement text readers use (`COMMON_MAPPED`, imported read-only;
 only its `selected` CTE is replaced to scope the listens), so T-K parity is structural.
 `auto_key`/`row_key` are then derived by SQL `entity_projection_apply(type)`.
 
@@ -93,14 +95,15 @@ def _statement(entity_type: str, scope_pred: str, atom_filter: str) -> str:
 ), kc AS (
  SELECT atom, lk, count(*) AS c FROM lr GROUP BY atom, lk
 ), dom AS (
- SELECT DISTINCT ON (atom) atom, lk AS legacy_key, c AS dominant, sum(c) OVER (PARTITION BY atom) AS occ
- FROM kc ORDER BY atom, c DESC, lk
+ SELECT atom, lk AS legacy_key, c AS dominant, sum(c) OVER (PARTITION BY atom) AS occ,
+        row_number() OVER (PARTITION BY atom ORDER BY c DESC, lk) = 1 AS is_dominant
+ FROM kc
 ), bk AS (
  SELECT atom, count(DISTINCT pkey) FILTER (WHERE pkey <> 'name:') AS dp,
         (array_agg(DISTINCT pkey) FILTER (WHERE pkey <> 'name:'))[1:3] AS pk
  FROM lr WHERE atom LIKE 'name:[%' GROUP BY atom
 )
-SELECT d.atom, d.legacy_key, d.dominant, d.occ, bk.dp, bk.pk FROM dom d LEFT JOIN bk ON bk.atom = d.atom"""
+SELECT d.atom, d.legacy_key, d.dominant, d.occ, d.is_dominant, bk.dp, bk.pk FROM dom d LEFT JOIN bk ON bk.atom = d.atom"""
     )
 
 
@@ -308,18 +311,19 @@ def refresh(
     n = c.execute(
         text(
             "INSERT INTO entity_row_projection AS p (entity_type, atom, legacy_key, auto_key, row_key, "
-            "dominant_occurrences, occurrences) "
-            "SELECT :t, d.atom, d.legacy_key, d.legacy_key, d.legacy_key, d.dominant, d.occ "
-            "FROM md_proj_new d ON CONFLICT (entity_type, atom) DO UPDATE SET "
-            "legacy_key = EXCLUDED.legacy_key, dominant_occurrences = EXCLUDED.dominant_occurrences, "
-            "occurrences = EXCLUDED.occurrences"
+            "dominant_occurrences, occurrences, is_dominant) "
+            "SELECT :t, d.atom, d.legacy_key, d.legacy_key, d.legacy_key, d.dominant, d.occ, d.is_dominant "
+            "FROM md_proj_new d ON CONFLICT (entity_type, atom, legacy_key) DO UPDATE SET "
+            "dominant_occurrences = EXCLUDED.dominant_occurrences, "
+            "occurrences = EXCLUDED.occurrences, is_dominant = EXCLUDED.is_dominant"
         ),
         p,
     ).rowcount
     c.execute(
         text(
             "DELETE FROM entity_row_projection p WHERE p.entity_type = :t "
-            f"{scoped} AND NOT EXISTS (SELECT 1 FROM md_proj_new d WHERE d.atom = p.atom)"
+            f"{scoped} AND NOT EXISTS (SELECT 1 FROM md_proj_new d "
+            "WHERE d.atom = p.atom AND d.legacy_key = p.legacy_key)"
         ),
         p,
     )
@@ -327,7 +331,7 @@ def refresh(
         text(
             "INSERT INTO entity_bucket_primary AS b (entity_type, bucket_key, distinct_primary, primary_keys) "
             "SELECT :t, d.atom, coalesce(d.dp, 0), coalesce(d.pk, '{}') FROM md_proj_new d "
-            "WHERE d.atom LIKE 'name:[%' ON CONFLICT (entity_type, bucket_key) DO UPDATE SET "
+            "WHERE d.atom LIKE 'name:[%' AND d.is_dominant ON CONFLICT (entity_type, bucket_key) DO UPDATE SET "
             "distinct_primary = EXCLUDED.distinct_primary, primary_keys = EXCLUDED.primary_keys"
         ),
         p,

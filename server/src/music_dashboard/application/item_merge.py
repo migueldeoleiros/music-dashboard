@@ -150,14 +150,24 @@ def map_item_db_error(exc: DBAPIError) -> MergeFailure | str:
     message = getattr(diag, "message_primary", None)
     if sqlstate == "55P03":
         return "busy"
+    if sqlstate == "MD503":
+        return "not_ready"
     if message in ITEM_COMMIT_ERRORS and str(sqlstate or "").startswith("MD"):
         detail = getattr(diag, "message_detail", None)
         if not detail:
             return MergeFailure(message)
+        if message == "source_unavailable":  # 16.5: details = [code, reason]
+            return MergeFailure(message, [detail, item_eligibility.REASONS.get(detail, detail)])
         return MergeFailure(
             message, detail.split(",") if message == "separation_conflict" else [detail]
         )
     return "unavailable"
+
+
+def _db_failure(mapped: str) -> Exception:
+    if mapped == "busy":
+        return Busy()
+    return SearchUnavailable() if mapped == "not_ready" else Unavailable()
 
 
 def key_shape_ok(key: str) -> bool:
@@ -272,8 +282,9 @@ class ItemMerge:
         rows = (
             c.execute(
                 text(
-                    "SELECT atom FROM entity_row_projection WHERE entity_type = :t AND row_key = :r "
-                    'ORDER BY atom COLLATE "C" LIMIT :n'
+                    "SELECT q.atom FROM (SELECT DISTINCT atom FROM entity_row_projection "
+                    "WHERE entity_type = :t AND row_key = :r) q "
+                    'ORDER BY q.atom COLLATE "C" LIMIT :n'
                 ),
                 {"t": t, "r": root, "n": MAX_ATOMS + 1},
             )
@@ -337,7 +348,7 @@ class ItemMerge:
                 int(
                     c.execute(
                         text(
-                            "SELECT coalesce(sum(occurrences), 0) FROM entity_row_projection "
+                            "SELECT coalesce(sum(dominant_occurrences), 0) FROM entity_row_projection "
                             "WHERE entity_type = :t AND row_key = :r"
                         ),
                         {"t": t, "r": key},
@@ -457,15 +468,19 @@ class ItemMerge:
             self._live(c, t, s_root, s_members, proj) and self._live(c, t, t_root, t_members, proj)
         ):
             raise MergeFailure("not_found")
-        action = item_eligibility.batch(c, t, [source])[source]  # type: ignore[arg-type]
-        if action.unavailable_code:
-            raise MergeFailure("source_unavailable", [action.unavailable_code])
+        # 16.5 order: liveness -> cycle -> canonicality -> eligibility -> caps
         if t_root == source:
             raise MergeFailure("cycle")
         if s_root != source:
             raise MergeFailure("source_not_canonical", [s_root])
         if t_root != target:
             raise MergeFailure("target_not_canonical", [t_root])
+        action = item_eligibility.batch(c, t, [source])[source]  # type: ignore[arg-type]
+        if action.unavailable_code:
+            raise MergeFailure(
+                "source_unavailable",
+                [action.unavailable_code, action.unavailable_reason or action.unavailable_code],
+            )
         s_atoms = self._atoms(c, t, source, s_members, proj)
         t_atoms = self._atoms(c, t, target, t_members, proj)
         edges = c.execute(
@@ -487,17 +502,6 @@ class ItemMerge:
             "t_atoms": t_atoms,
         }
 
-    def _conflicts(self, c: Connection, t: str, atoms: list[str]) -> list[Any]:
-        return list(
-            c.execute(
-                text(
-                    "SELECT op_id, atom_lo, atom_hi FROM entity_separation_rules WHERE entity_type = :t "
-                    "AND atom_lo = ANY(:a) AND atom_hi = ANY(:a) ORDER BY op_id LIMIT 201"
-                ),
-                {"t": t, "a": atoms},
-            )
-        )
-
     def _atom_view(self, c: Connection, t: str, atom: str) -> SeparationAtom:
         r = c.execute(
             text(
@@ -513,6 +517,27 @@ class ItemMerge:
             year=r.y if r else None,
         )
 
+    def _prospect(self, t: str, source: str, target: str) -> list[int]:
+        """Conflict set of the PROSPECTIVE projection (new pins applied, 16.2): the definer simulates
+        the commit in a sub-transaction it always rolls back."""
+        try:
+            with self.engine.connect() as c, c.begin():
+                c.exec_driver_sql("SET TRANSACTION READ WRITE")
+                ids = c.execute(
+                    text("SELECT public.entity_item_merge_prospect(:t,:s,:g)"),
+                    {"t": t, "s": source, "g": target},
+                ).scalar_one()
+        except DBAPIError as exc:
+            mapped = map_item_db_error(exc)
+            if isinstance(mapped, MergeFailure):
+                raise mapped from None
+            raise _db_failure(mapped) from None
+        except SQLAlchemyError:
+            raise Unavailable from None
+        if len(ids) > 200:
+            raise MergeFailure("group_too_large", ["separation_conflicts"])
+        return [int(x) for x in ids]
+
     def preview(self, t: str, source: str, target: str) -> ItemMergePreview:
         key = self.token_key()
         with self._snapshot(5000) as c:
@@ -522,9 +547,17 @@ class ItemMerge:
             version = self._version(c)
             src = self._identity(c, t, source, ctx["s_atoms"], ctx["s_members"], ctx["proj"])
             tgt = self._identity(c, t, target, ctx["t_atoms"], ctx["t_members"], ctx["proj"])
-            conflicts = self._conflicts(c, t, ctx["s_atoms"] + ctx["t_atoms"])
-            if len(conflicts) > 200:
-                raise MergeFailure("group_too_large")
+        conflict_ids = self._prospect(t, source, target)
+        with self._snapshot(5000) as c:
+            conflicts = list(
+                c.execute(
+                    text(
+                        "SELECT op_id, atom_lo, atom_hi FROM entity_separation_rules "
+                        "WHERE entity_type = :t AND op_id = ANY(CAST(:i AS bigint[])) ORDER BY op_id"
+                    ),
+                    {"t": t, "i": conflict_ids},
+                )
+            )
             pairs = [
                 SeparationPair(
                     separation_id=int(r.op_id),
@@ -608,15 +641,16 @@ class ItemMerge:
             if key is not None
             else None
         )
-        if pinned is not None and sorted(pinned) != override:
-            raise MergeFailure("invalid_request")  # client bug: acknowledged != warned (§8.3)
+        # 16.5: a verified token whose `sp` differs from the acknowledged set is a 400, but only
+        # AFTER the locked replay lookup and the version check, so the definer decides
+        matches = pinned is None or sorted(pinned) == override
         try:
             with self.engine.connect() as c, c.begin():
                 c.exec_driver_sql("SET TRANSACTION READ WRITE")
                 row = (
                     c.execute(
                         text(
-                            "SELECT * FROM public.entity_item_merge_commit(:t,:s,:g,:i,:v,:ok,:nf,:imf,CAST(:o AS bigint[]))"
+                            "SELECT * FROM public.entity_item_merge_commit(:t,:s,:g,:i,:v,:ok,:nf,:imf,CAST(:o AS bigint[]),:om)"
                         ),
                         {
                             "t": t,
@@ -628,6 +662,7 @@ class ItemMerge:
                             "nf": req.display_name_from,
                             "imf": req.display_image_from,
                             "o": override,
+                            "om": matches,
                         },
                     )
                     .mappings()
@@ -637,7 +672,7 @@ class ItemMerge:
             mapped = map_item_db_error(exc)
             if isinstance(mapped, MergeFailure):
                 raise mapped from None
-            raise (Busy() if mapped == "busy" else Unavailable()) from None
+            raise _db_failure(mapped) from None
         except SQLAlchemyError:
             raise Unavailable from None
         result = ItemMergeResult(

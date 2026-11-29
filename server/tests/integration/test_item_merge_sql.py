@@ -439,3 +439,124 @@ def test_privilege_matrix(db, api_url):
         )
     assert r["canonical_key"] == b
     api.dispose()
+
+
+# ------------------------------------------------------------------ B1: prospective pins
+
+
+def _pin_scenario(c, t):
+    """A anchors X; B is separated from A; X is separated from C (another cluster)."""
+    a, b, x, c3 = ids(4)
+    seed_atom(c, t, a, 10, legacy=a)
+    seed_atom(c, t, b, 5, legacy=a)
+    seed_atom(c, t, x, 3, legacy=a)
+    seed_atom(c, t, c3, 1, legacy=c3)
+    s1 = separate(c, t, a, b)["operation_id"]
+    s2 = separate(c, t, x, c3)["operation_id"]
+    return a, b, x, c3, s1, s2
+
+
+@pytest.mark.parametrize("t", ["song", "album"])
+def test_new_pin_that_moves_the_anchor_needs_the_prospective_conflict_acknowledged(db, t):
+    with db.begin() as c:
+        a, b, x, c3, s1, s2 = _pin_scenario(c, t)
+    assert rowkeys(db, t)[x] == a and rowkeys(db, t)[b] == b  # before: X rides with A
+    # the union of the CURRENT groups ({b} + {c3}) holds no separated pair, yet pinning B makes B
+    # the anchor of its cluster and pulls X into C's group: X-C must be acknowledged
+    with db.begin() as c:
+        v0 = gen(c)
+        assert c.execute(
+            text("SELECT public.entity_item_merge_prospect(:t,:s,:g)"), {"t": t, "s": b, "g": c3}
+        ).scalar_one() == [s2]
+        assert gen(c) == v0
+        assert (
+            c.execute(text("SELECT count(*) FROM entity_merge_ops WHERE kind='merge'")).scalar_one()
+            == 0
+        )
+    assert rowkeys(db, t)[x] == a  # the simulation left no trace
+    assert err(db, t, b, c3) == ("separation_conflict", str(s2))
+    with db.begin() as c:
+        r = commit(c, t, b, c3, ov=[s2])
+    assert r["overridden_separation_ids"] == [s2]
+    assert rowkeys(db, t)[x] == c3 and rowkeys(db, t)[b] == c3
+
+
+@pytest.mark.parametrize("t", ["song", "album"])
+def test_override_mismatch_is_decided_after_replay_and_stale(db, t):
+    a, b, c3, d = ids(4)
+    with db.begin() as c:
+        for x in (a, b, c3, d):
+            seed_atom(c, t, x)
+    idem = uuid.uuid4()
+    with db.begin() as c:
+        commit(c, t, a, b, idem=idem)
+    with db.begin() as c:  # replay of the committed request wins over a (signature-valid) mismatch
+        r = (
+            c.execute(
+                text(
+                    "SELECT * FROM public.entity_item_merge_commit(:t,:s,:g,:i,1,true,'target','target','{}',false)"
+                ),
+                {"t": t, "s": a, "g": b, "i": idem},
+            )
+            .mappings()
+            .one()
+        )
+        assert r["replayed"] is True
+    with pytest.raises(
+        DBAPIError
+    ) as e:  # same key, different request: idempotency_conflict, not 400
+        with db.begin() as c:
+            c.execute(
+                text(
+                    "SELECT * FROM public.entity_item_merge_commit(:t,:s,:g,:i,1,true,'target','target','{}',false)"
+                ),
+                {"t": t, "s": c3, "g": d, "i": idem},
+            )
+    assert str(e.value.orig).splitlines()[0] == "idempotency_conflict"
+    for version, want in ((0, "stale_preview"), (1, "invalid_request")):
+        with pytest.raises(DBAPIError) as e:
+            with db.begin() as c:
+                c.execute(
+                    text(
+                        "SELECT * FROM public.entity_item_merge_commit(:t,:s,:g,:i,:v,true,'target','target','{}',false)"
+                    ),
+                    {"t": t, "s": c3, "g": d, "i": uuid.uuid4(), "v": version},
+                )
+        assert str(e.value.orig).splitlines()[0] == want
+
+
+# ------------------------------------------------------------------ B2: fail closed while not ready
+
+
+@pytest.mark.parametrize("t", ["song", "album"])
+def test_mutations_fail_closed_when_membership_not_ready_after_replay(db, t):
+    a, b, c3, d = ids(4)
+    with db.begin() as c:
+        for x in (a, b, c3, d):
+            seed_atom(c, t, x)
+    idem = uuid.uuid4()
+    with db.begin() as c:
+        first = commit(c, t, a, b, idem=idem)
+        c.execute(text("UPDATE entity_search_state SET projection_ready=false"))
+    with db.begin() as c:  # replay is answered from the stored op, not blocked by readiness
+        again = commit(c, t, a, b, idem=idem)
+    assert again["replayed"] and again["operation_id"] == first["operation_id"]
+    # new item mutations (ID-sourced too) are refused, nothing is written
+    assert err(db, t, c3, d)[0] == "search_unavailable"
+    with pytest.raises(DBAPIError) as e:
+        with db.begin() as c:
+            separate(c, t, c3, d)
+    assert str(e.value.orig).splitlines()[0] == "search_unavailable"
+    with pytest.raises(DBAPIError) as e:
+        with db.begin() as c:
+            c.execute(
+                text("SELECT public.entity_item_merge_prospect(:t,:s,:g)"),
+                {"t": t, "s": c3, "g": d},
+            )
+    assert str(e.value.orig).splitlines()[0] == "search_unavailable"
+    with db.connect() as c:
+        assert gen(c) == 1
+        assert c.execute(text("SELECT count(*) FROM entity_separation_rules")).scalar_one() == 0
+    with db.begin() as c:  # once ready again the same request goes through
+        c.execute(text("UPDATE entity_search_state SET projection_ready=true"))
+        assert commit(c, t, c3, d)["replayed"] is False

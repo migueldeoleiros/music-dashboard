@@ -170,12 +170,14 @@ def final_item_keys(
 ) -> list[str | None]:
     """Final row key per (atom, legacy key) pair of individual listens (history/recent).
 
-    Same rule as the ranking SQL: the projection row's `row_key` when it exists, is ready and
-    was built for this legacy key; otherwise the manual map applied to the legacy key."""
+    Same rule as the ranking SQL: the `row_key` of the (atom, legacy key) projection membership when
+    it exists; while the projection is not ready, the atom's last-ready dominant row; otherwise the
+    manual map applied to the legacy key."""
     pairs = list(rows)
     atoms = sorted({a for a, _ in pairs if a})
-    ready = False
-    proj: dict[str, tuple[str, str]] = {}
+    ready = True
+    proj: dict[tuple[str, str], str] = {}
+    last: dict[str, str] = {}
     if atoms:
         ready = bool(
             c.execute(
@@ -183,25 +185,26 @@ def final_item_keys(
                 {"t": entity_type},
             ).scalar_one_or_none()
         )
-        if ready:
-            proj = {
-                r[0]: (r[1], r[2])
-                for r in c.execute(
-                    text(
-                        "SELECT atom, legacy_key, row_key FROM entity_row_projection "
-                        "WHERE entity_type=:t AND atom = ANY(CAST(:a AS text[]))"
-                    ),
-                    {"t": entity_type, "a": atoms},
-                )
-            }
+        for r in c.execute(
+            text(
+                "SELECT atom, legacy_key, row_key, is_dominant FROM entity_row_projection "
+                "WHERE entity_type=:t AND atom = ANY(CAST(:a AS text[]))"
+            ),
+            {"t": entity_type, "a": atoms},
+        ):
+            proj[(r[0], r[1])] = r[2]
+            if r[3]:
+                last[r[0]] = r[2]
     legacy = sorted({k for _, k in pairs if k})
     mapped = canon_lookup(c, legacy, entity_type)
     out: list[str | None] = []
     for atom, key in pairs:
         if key is None:
             out.append(None)
-        elif atom in proj and proj[atom][0] == key:
-            out.append(proj[atom][1])
+        elif atom and (atom, key) in proj:
+            out.append(proj[(atom, key)])
+        elif atom and not ready and atom in last:  # deferred refresh: last-ready partition
+            out.append(last[atom])
         else:
             hit = mapped.get(key)
             out.append(hit.key if hit else key)
