@@ -618,7 +618,7 @@ BEGIN
   IF p_type IS NULL OR p_type NOT IN ('song', 'album') OR p_a IS NULL OR p_b IS NULL OR p_a = p_b
      OR NOT public.md_item_key_ok(p_a) OR NOT public.md_item_key_ok(p_b)
      OR (p_reason IS NOT NULL AND length(p_reason) > 200)
-     OR (left(p_a, 8) = 'name:["",') OR (left(p_b, 8) = 'name:["",') THEN
+     OR (left(p_a, 9) = 'name:["",') OR (left(p_b, 9) = 'name:["",') THEN
     RAISE EXCEPTION USING ERRCODE = 'MD400', MESSAGE = 'invalid_request';
   END IF;
   v_lo := least(p_a COLLATE "C", p_b COLLATE "C");
