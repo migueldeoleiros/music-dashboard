@@ -86,7 +86,8 @@ def _statement(entity_type: str, scope_pred: str, atom_filter: str) -> str:
   FROM selected l JOIN {vals} v ON v.id = l.id
   LEFT JOIN normalized n ON n.name = l.{col}
   LEFT JOIN normalized a ON a.name = l.artist_name
-  LEFT JOIN listen_artists p0 ON p0.listen_id = l.id AND p0.position = 0
+  LEFT JOIN LATERAL (SELECT q.listen_id, q.artist_mbid, q.artist_name FROM listen_artists q
+   WHERE q.listen_id = l.id AND q.position = 0 LIMIT 1) p0 ON true
   LEFT JOIN normalized pn ON pn.name = p0.artist_name) x
  WHERE x.atom IS NOT NULL {atom_filter}
 ), kc AS (
@@ -278,7 +279,16 @@ def refresh(
         if not scope:
             return {"mode": "incremental", "atoms": 0}
         if len(scope) > FULL_THRESHOLD:
-            return refresh(c, entity_type)
+            # Bulk batch: a full refresh per batch would dominate an import. Defer it: readers
+            # degrade to the manual map until `ensure_fresh` (run once per sync run) refreshes.
+            c.execute(
+                text(
+                    "UPDATE entity_search_state SET projection_ready = false, updated_at = now() "
+                    "WHERE entity_type = :t"
+                ),
+                {"t": entity_type},
+            )
+            return {"mode": "deferred", "atoms": len(scope)}
         pred, extra = _incremental_pred(entity_type, sorted(scope), ids_sql, user)
         p.update(extra)
         p["m_atoms"] = sorted(scope)
@@ -286,8 +296,14 @@ def refresh(
     c.execute(text("DROP TABLE IF EXISTS md_proj_new"))
     jit = c.execute(text("SELECT current_setting('jit')")).scalar_one()
     c.execute(text("SELECT set_config('jit', 'off', true)"))  # JIT dominates small batches
+    hj = c.execute(text("SELECT current_setting('enable_hashjoin')")).scalar_one()
+    if not full:
+        # The reader text is planned for ~10k `selected` rows; hash joins then scan every
+        # listen_artists/listens row per sync batch (10x-20x slower than index probes).
+        c.execute(text("SELECT set_config('enable_hashjoin', 'off', true)"))
     c.execute(text(_statement(entity_type, pred, atom_filter)), p)
     c.execute(text("SELECT set_config('jit', :j, true)"), {"j": jit})
+    c.execute(text("SELECT set_config('enable_hashjoin', :h, true)"), {"h": hj})
     scoped = "" if full else "AND p.atom = ANY(:m_atoms)"
     n = c.execute(
         text(

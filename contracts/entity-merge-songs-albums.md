@@ -429,8 +429,9 @@ atom arrays or `p_token_ok`); it still cannot undo, separate or repair. Tests ex
 matrix, `music_api` cannot write any new table, commit fails read-only, no web route for host ops.
 9.4 **Rollback.** As `[EM §11.8]`: supported = image rollback without downgrade (old code ignores new
 rows/tables; artist rows untouched; new CHECKs only widen). Downgrade of 0011 archives song/album/
-separation ops into `entity_merge_ops_archive` (fails closed if the archive has rows of that kind
-already), deletes those rows, restores the narrower CHECKs/index, drops the new tables/columns/functions.
+separation ops into `entity_merge_ops_archive_0011` and the override links into
+`entity_merge_overrides_archive` (0011-owned names, so the 0010 downgrade keeps `entity_merge_ops_archive`
+for artist ops; fails closed if either 0011 archive table already exists), deletes those rows, restores the narrower CHECKs/index, drops the new tables/columns/functions.
 9.5 **Writers.** Sync/rebuild keep song/album index rows in step in the same transactions (shared advisory
 lock protocol of `identity_index.py`); they never write ops/map/rules. Lock order `[EM §11.3]` extends
 with: (3) `data_generation` row, (4) merge tables, (5) rules/overrides; commit/separate/undo take (3)

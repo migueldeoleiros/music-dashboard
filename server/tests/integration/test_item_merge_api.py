@@ -157,3 +157,26 @@ def test_commit_requires_editor_session(world, client):
     )
     assert r.status_code == 401
     assert route is not None
+
+
+def test_candidate_and_preview_images_resolve_like_rankings(world, client):
+    url = "https://cdn-images.dzcdn.net/images/cover/omt/500x500.jpg"
+    with world.begin() as c:
+        c.execute(
+            text(
+                "INSERT INTO artwork_name(entity_type,name_key,source,image_url,status,match_kind,provider_ref) "
+                "VALUES ('track',:k,'deezer',:u,'resolved','track_title_artist','42')"
+            ),
+            {"k": T_KEY, "u": url},
+        )
+    res = client.get(
+        "/api/merges/songs/candidates",
+        params={"source_key": S_KEY, "q": "one more time", "scope": "all"},
+    )
+    imgs = {i["key"]: i["image_url"] for i in res.json()["items"]}
+    assert imgs[T_KEY] == url and imgs[OTHER] is None
+    p = client.get(
+        "/api/merges/songs/preview", params={"source_key": S_KEY, "target_key": T_KEY}
+    ).json()
+    assert (p["target"]["image_url"], p["target"]["image_source"]) == (url, "own")
+    assert p["source"]["image_source"] in ("none", "fallback")

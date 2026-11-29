@@ -10,6 +10,7 @@ Configuration is deliberately not added to API Settings.
 
 from __future__ import annotations
 
+import logging
 import os
 from dataclasses import dataclass, field
 from datetime import UTC, datetime, timedelta
@@ -132,7 +133,7 @@ def run_sync(
                     # Incrementals are admitted via public_refresh_request(), not here.
                     return {"status": "not-due"}
             if kind in {"bootstrap", "reconcile"}:
-                return reconcile_history(
+                outcome = reconcile_history(
                     client,
                     repository,
                     config.user,
@@ -140,15 +141,29 @@ def run_sync(
                     now=now,
                     bootstrap=kind == "bootstrap",
                 )
-            return sync_listens(
-                client,
-                repository,
-                config.user,
-                now=now,
-                overlap=timedelta(hours=config.overlap_hours),
-            )
+            else:
+                outcome = sync_listens(
+                    client,
+                    repository,
+                    config.user,
+                    now=now,
+                    overlap=timedelta(hours=config.overlap_hours),
+                )
+            _ensure_item_projection(engine)
+            return outcome
     finally:
         engine.dispose()
+
+
+def _ensure_item_projection(engine: Any) -> None:
+    """Refresh song/album projections a bulk batch deferred (best effort, once per run)."""
+    from music_dashboard.infrastructure.persistence import item_projection
+
+    try:
+        with engine.begin() as c:
+            item_projection.ensure_fresh(c)
+    except Exception:  # noqa: BLE001 - the next run retries; sync success must not depend on it
+        logging.getLogger(__name__).exception("item projection refresh failed")
 
 
 def tick() -> None:
@@ -225,6 +240,7 @@ def run_public_refresh(now: datetime | None = None) -> dict[str, Any]:
                 retry_at = failure_stats(exc, now=now)["next_retry_at"]
                 refresh.finish(rid, "failed", "sync_failed", datetime.fromisoformat(retry_at))
                 return {"status": "failed"}
+            _ensure_item_projection(engine)
             refresh.finish(rid, "succeeded")
             return {"status": "succeeded", **result}
     finally:

@@ -37,6 +37,11 @@ from music_dashboard.application.identity_search import (
 )
 from music_dashboard.domain.identity_keys import is_mbid_key
 from music_dashboard.infrastructure.persistence import item_eligibility
+from music_dashboard.infrastructure.persistence.artwork_resolver import (
+    resolve_artwork,
+    resolve_ranked_artwork,
+)
+from music_dashboard.infrastructure.persistence.statistics_queries import CASEFOLD, WHITESPACE
 from music_dashboard.presentation.api.schemas.merge_items import (
     ItemMergeCandidate,
     ItemMergeCandidatesResponse,
@@ -359,6 +364,7 @@ class ItemMerge:
                         artists=[r.artist_label] if r and r.artist_label else [],
                     )
                 )
+        image = self._images(c, t, [key]).get(key, (None, "none"))
         return ItemMergeIdentity(
             key=key,
             label=label,
@@ -373,11 +379,25 @@ class ItemMerge:
             track_count=holder.track_count if holder and t == "album" else None,
             duration_ms=holder.duration_ms if holder and t == "song" else None,
             group_size=len(members),
-            image_url=None,
+            image_url=image[0],
             members=shown,
-            image_source="none",
+            image_source=image[1],  # type: ignore[arg-type]
             is_canonical=True,
         )
+
+    @staticmethod
+    def _images(c: Connection, t: str, keys: list[str]) -> dict[str, tuple[str, str]]:
+        """Display image per root key (contract 4.3): the group's holder/root/member artwork
+        (`own`), else the primary artist's cover (`fallback`). Same resolver as the rankings."""
+        kind = "track" if t == "song" else "album"
+        params = {"casefold": CASEFOLD, "whitespace": WHITESPACE}
+        wanted = list(dict.fromkeys(keys))
+        own = resolve_artwork(c, kind, wanted, params)
+        out = {k: (u, "own") for k, u in own.items()}
+        if len(out) < len(wanted):
+            ranked = resolve_ranked_artwork(c, kind, wanted, params)
+            out.update({k: (u, "fallback") for k, u in ranked.items() if k not in out})
+        return out
 
     # ------------------------------------------------------------------ candidates
 
@@ -395,6 +415,7 @@ class ItemMerge:
             if not self._live(c, t, root, self._members(c, t, root), proj):
                 raise MergeFailure("not_found")
             found = self.search.search_items_in(c, t, q, limit, source_key=root, scope=scope)
+            images = self._images(c, t, [h.key for h in found.items])
             items = [
                 ItemMergeCandidate(
                     key=h.key,
@@ -412,7 +433,7 @@ class ItemMerge:
                     track_count=h.track_count,
                     duration_ms=h.duration_ms,
                     group_size=h.group_size,
-                    image_url=None,
+                    image_url=images[h.key][0] if h.key in images else None,
                 )
                 for h in found.items
             ]
