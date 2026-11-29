@@ -183,7 +183,6 @@ def test_candidate_and_preview_images_resolve_like_rankings(world, client):
 
 
 def test_preview_follows_the_16_5_order_and_reports_conflict_overflow(world, client, monkeypatch):
-    from music_dashboard.application import item_merge as im
     from music_dashboard.infrastructure.persistence import item_eligibility
 
     p = client.get("/api/merges/songs/preview", params={"source_key": S_KEY, "target_key": T_KEY})
@@ -202,10 +201,124 @@ def test_preview_follows_the_16_5_order_and_reports_conflict_overflow(world, cli
     assert d["code"] == "source_unavailable" and d["details"][0] == "ambiguous_artist"
     assert d["details"][1] == item_eligibility.REASONS["ambiguous_artist"]
 
-    def overflow(self, t, s, g):
-        raise im.MergeFailure("group_too_large", ["separation_conflicts"])
-
     monkeypatch.setattr(item_eligibility, "batch", orig)
-    monkeypatch.setattr(im.ItemMerge, "_prospect", overflow)
+    with world.begin() as c:  # 21 atoms in the target's group, every pair separated: 210 > 200
+        atoms = [f'name:["daft punk", "pair {i}"]' for i in range(21)]
+        for a in atoms:
+            c.execute(
+                text(
+                    "INSERT INTO entity_row_projection(entity_type,atom,legacy_key,auto_key,row_key,"
+                    "dominant_occurrences,occurrences) VALUES ('song',:a,:a,:a,:r,1,1)"
+                ),
+                {"a": a, "r": T_KEY},
+            )
+        n = 0
+        for i, x in enumerate(sorted(atoms)):
+            for y in sorted(atoms)[i + 1 :]:
+                n += 1
+                c.execute(
+                    text("INSERT INTO entity_separation_rules VALUES ('song',:x,:y,:o)"),
+                    {"x": x, "y": y, "o": 9000 + n},
+                )
     r = client.get("/api/merges/songs/preview", params={"source_key": OTHER, "target_key": T_KEY})
     assert r.status_code == 409 and r.json()["details"][0] == "separation_conflicts", r.text
+
+
+def test_preview_uses_one_snapshot_and_takes_no_writer_locks(world, admin_url, client, monkeypatch):
+    """D2: validation, version, identities, overlay and warning details come from ONE transaction.
+    D1: that transaction is read only and holds nothing stronger than ACCESS SHARE, so it can never
+    block or starve a commit/refresh/sync writer (proved while a preview tx stays open)."""
+    from music_dashboard.application import item_merge as im
+
+    opened = []
+    orig = im.ItemMerge._snapshot
+
+    def counting(self, timeout_ms):
+        opened.append(timeout_ms)
+        return orig(self, timeout_ms)
+
+    monkeypatch.setattr(im.ItemMerge, "_snapshot", counting)
+    r = client.get("/api/merges/songs/preview", params={"source_key": S_KEY, "target_key": T_KEY})
+    assert r.status_code == 200 and len(opened) == 1
+
+    eng = create_engine(admin_url)
+    with eng.connect() as held:  # a preview-shaped transaction left OPEN
+        tx = held.begin()
+        held.exec_driver_sql("SET TRANSACTION ISOLATION LEVEL REPEATABLE READ READ ONLY")
+        held.execute(
+            text("SELECT public.entity_item_merge_overlay('song',:s,:g)"), {"s": S_KEY, "g": T_KEY}
+        )
+        modes = {
+            m
+            for (m,) in held.execute(
+                text(
+                    "SELECT mode FROM pg_locks WHERE pid = pg_backend_pid() AND locktype='relation'"
+                )
+            )
+        }
+        assert modes <= {"AccessShareLock"}, modes
+        with (
+            eng.begin() as w
+        ):  # a writer is not blocked by it (lock_timeout makes a block a failure)
+            w.execute(text("SET LOCAL lock_timeout = '500ms'"))
+            p = client.get(
+                "/api/merges/songs/preview", params={"source_key": S_KEY, "target_key": T_KEY}
+            ).json()
+            res = w.execute(
+                text(
+                    "SELECT * FROM public.entity_item_merge_commit('song',:s,:g,:i,:v,true,'target','target','{}')"
+                ),
+                {"s": S_KEY, "g": T_KEY, "i": str(uuid.uuid4()), "v": int(p["mapping_version"])},
+            ).one()
+            assert res.replayed is False
+            w.execute(text("UPDATE entity_search_state SET updated_at = now()"))
+        tx.rollback()
+    eng.dispose()
+
+
+def test_fifty_parallel_previews_do_not_starve_a_commit_or_a_sync(world, admin_url, monkeypatch):
+    import threading
+    import time
+
+    results, errors = [], []
+
+    def hammer():
+        c = TestClient(app, base_url=ORIGIN)
+        for _ in range(3):
+            res = c.get(
+                "/api/merges/songs/preview", params={"source_key": S_KEY, "target_key": T_KEY}
+            )
+            results.append(res.status_code)
+
+    ts = [threading.Thread(target=hammer) for _ in range(50)]
+    for t in ts:
+        t.start()
+    eng = create_engine(admin_url)
+    lat = []
+    try:
+        t0 = time.perf_counter()  # writer 1: a sync-like ingest transaction
+        with eng.begin() as c:
+            c.execute(text("SET LOCAL lock_timeout = '2s'"))
+            add_listen(c, "Daft Punk", None, album="Discovery", title="One More Time")
+        lat.append(time.perf_counter() - t0)
+        t0 = time.perf_counter()  # writer 2: a commit
+        with eng.begin() as c:
+            c.execute(text("SET LOCAL lock_timeout = '2s'"))
+            gen = c.execute(text("SELECT identity_generation FROM data_generation")).scalar_one()
+            c.execute(
+                text(
+                    "SELECT * FROM public.entity_item_merge_commit('song',:s,:g,:i,:v,true,'target','target','{}')"
+                ),
+                {"s": S_KEY, "g": T_KEY, "i": str(uuid.uuid4()), "v": gen},
+            )
+        lat.append(time.perf_counter() - t0)
+    except Exception as exc:  # noqa: BLE001
+        errors.append(exc)
+    finally:
+        for t in ts:
+            t.join()
+        eng.dispose()
+    assert not errors, errors
+    # previews after the commit legitimately answer 409 (source no longer canonical); never 5xx
+    assert set(results) <= {200, 409} and 200 in results and len(results) == 150, set(results)
+    assert max(lat) < 2.0, lat  # bounded: no starvation behind the preview flood

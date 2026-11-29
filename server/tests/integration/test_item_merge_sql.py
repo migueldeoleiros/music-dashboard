@@ -7,7 +7,7 @@ import uuid
 from pathlib import Path
 
 import pytest
-from sqlalchemy import text
+from sqlalchemy import create_engine, text
 from sqlalchemy.exc import DBAPIError
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "unit"))
@@ -457,22 +457,30 @@ def _pin_scenario(c, t):
 
 
 @pytest.mark.parametrize("t", ["song", "album"])
-def test_new_pin_that_moves_the_anchor_needs_the_prospective_conflict_acknowledged(db, t):
+def test_new_pin_that_moves_the_anchor_needs_the_prospective_conflict_acknowledged(
+    db, admin_url, t
+):
     with db.begin() as c:
         a, b, x, c3, s1, s2 = _pin_scenario(c, t)
     assert rowkeys(db, t)[x] == a and rowkeys(db, t)[b] == b  # before: X rides with A
     # the union of the CURRENT groups ({b} + {c3}) holds no separated pair, yet pinning B makes B
     # the anchor of its cluster and pulls X into C's group: X-C must be acknowledged
-    with db.begin() as c:
-        v0 = gen(c)
+    with create_engine(
+        admin_url
+    ).connect() as c:  # READ-ONLY overlay: no write, no lock, no sequence value consumed
+        seq = lambda: c.execute(  # noqa: E731
+            text(
+                "SELECT last_value FROM pg_sequences WHERE sequencename = 'entity_merge_ops_op_id_seq'"
+            )
+        ).scalar_one()
+        tx = c.begin()
+        c.exec_driver_sql("SET TRANSACTION READ ONLY")
+        v0, s0 = gen(c), seq()
         assert c.execute(
-            text("SELECT public.entity_item_merge_prospect(:t,:s,:g)"), {"t": t, "s": b, "g": c3}
+            text("SELECT public.entity_item_merge_overlay(:t,:s,:g)"), {"t": t, "s": b, "g": c3}
         ).scalar_one() == [s2]
-        assert gen(c) == v0
-        assert (
-            c.execute(text("SELECT count(*) FROM entity_merge_ops WHERE kind='merge'")).scalar_one()
-            == 0
-        )
+        assert (gen(c), seq()) == (v0, s0)
+        tx.rollback()
     assert rowkeys(db, t)[x] == a  # the simulation left no trace
     assert err(db, t, b, c3) == ("separation_conflict", str(s2))
     with db.begin() as c:
@@ -550,7 +558,7 @@ def test_mutations_fail_closed_when_membership_not_ready_after_replay(db, t):
     with pytest.raises(DBAPIError) as e:
         with db.begin() as c:
             c.execute(
-                text("SELECT public.entity_item_merge_prospect(:t,:s,:g)"),
+                text("SELECT public.entity_item_merge_overlay(:t,:s,:g)"),
                 {"t": t, "s": c3, "g": d},
             )
     assert str(e.value.orig).splitlines()[0] == "search_unavailable"
@@ -573,14 +581,83 @@ def test_undo_fails_closed_when_membership_not_ready_but_replays_already_undone(
         c.execute(text("SELECT * FROM entity_merge_undo(:o,'x')"), {"o": op1})
         c.execute(text("UPDATE entity_search_state SET projection_ready=false"))
     with db.begin() as c:  # already undone: idempotent answer, no write
-        assert c.execute(text("SELECT changed FROM entity_merge_undo(:o,'x')"), {"o": op1}).scalar_one() is False
+        assert (
+            c.execute(
+                text("SELECT changed FROM entity_merge_undo(:o,'x')"), {"o": op1}
+            ).scalar_one()
+            is False
+        )
     v = None
     with db.connect() as c:
         v = gen(c)
-    with pytest.raises(DBAPIError) as e:  # a FRESH undo would edit the graph over a stale projection
+    with pytest.raises(
+        DBAPIError
+    ) as e:  # a FRESH undo would edit the graph over a stale projection
         with db.begin() as c:
             c.execute(text("SELECT * FROM entity_merge_undo(:o,'x')"), {"o": op2})
     assert str(e.value.orig).splitlines()[0] == "search_unavailable"
     with db.connect() as c:
         assert gen(c) == v
-        assert c.execute(text("SELECT status FROM entity_merge_ops WHERE op_id=:o"), {"o": op2}).scalar_one() == "active"
+        assert (
+            c.execute(
+                text("SELECT status FROM entity_merge_ops WHERE op_id=:o"), {"o": op2}
+            ).scalar_one()
+            == "active"
+        )
+
+
+@pytest.mark.parametrize("t", ["song", "album"])
+def test_overlay_equals_the_commit_on_random_worlds(db, admin_url, t):
+    """The read-only overlay and the commit's rebuild agree on the conflict set for every pair."""
+    rng = random.Random(7)
+    pool = ids(15)
+    real = create_engine(admin_url)  # db is AUTOCOMMIT: transactions/savepoints need a real engine
+    with real.begin() as c:
+        for i, x in enumerate(pool):
+            seed_atom(c, t, x, plays=rng.randint(1, 20), legacy=pool[(i // 5) * 5])
+        sep = []
+        for _ in range(12):
+            k = rng.randrange(3) * 5
+            a, b = rng.sample(pool[k : k + 5], 2)  # same cluster: this is where a separation bites
+            try:
+                with c.begin_nested():
+                    sep.append(separate(c, t, a, b)["operation_id"])
+            except DBAPIError:
+                pass
+    checked = nonempty = 0
+    roots = sorted(set(rowkeys(db, t).values()))
+    assert len(roots) >= 5
+    for _ in range(60):
+        a, b = rng.sample(roots, 2)
+        with real.connect() as c:
+            tx = c.begin()
+            c.exec_driver_sql("SET TRANSACTION READ ONLY")
+            try:
+                ov = c.execute(
+                    text("SELECT public.entity_item_merge_overlay(:t,:s,:g)"),
+                    {"t": t, "s": a, "g": b},
+                ).scalar_one()
+            finally:
+                tx.rollback()
+        with real.connect() as c:
+            tx = c.begin()
+            try:
+                try:
+                    r = commit(c, t, a, b, ov=ov)
+                except DBAPIError:
+                    continue  # cycle / non-canonical / not live: not a conflict question
+                assert sorted(r["overridden_separation_ids"]) == sorted(ov), (a, b)
+                checked += 1
+                nonempty += bool(ov)
+            finally:
+                tx.rollback()
+        if ov:  # and without the acknowledgement the commit refuses
+            with real.connect() as c:
+                tx = c.begin()
+                try:
+                    with pytest.raises(DBAPIError):
+                        commit(c, t, a, b, ov=[])
+                finally:
+                    tx.rollback()
+    assert checked > 5 and nonempty >= 2
+    real.dispose()

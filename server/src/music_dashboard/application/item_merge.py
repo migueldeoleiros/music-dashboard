@@ -517,27 +517,6 @@ class ItemMerge:
             year=r.y if r else None,
         )
 
-    def _prospect(self, t: str, source: str, target: str) -> list[int]:
-        """Conflict set of the PROSPECTIVE projection (new pins applied, 16.2): the definer simulates
-        the commit in a sub-transaction it always rolls back."""
-        try:
-            with self.engine.connect() as c, c.begin():
-                c.exec_driver_sql("SET TRANSACTION READ WRITE")
-                ids = c.execute(
-                    text("SELECT public.entity_item_merge_prospect(:t,:s,:g)"),
-                    {"t": t, "s": source, "g": target},
-                ).scalar_one()
-        except DBAPIError as exc:
-            mapped = map_item_db_error(exc)
-            if isinstance(mapped, MergeFailure):
-                raise mapped from None
-            raise _db_failure(mapped) from None
-        except SQLAlchemyError:
-            raise Unavailable from None
-        if len(ids) > 200:
-            raise MergeFailure("group_too_large", ["separation_conflicts"])
-        return [int(x) for x in ids]
-
     def preview(self, t: str, source: str, target: str) -> ItemMergePreview:
         key = self.token_key()
         with self._snapshot(5000) as c:
@@ -547,8 +526,17 @@ class ItemMerge:
             version = self._version(c)
             src = self._identity(c, t, source, ctx["s_atoms"], ctx["s_members"], ctx["proj"])
             tgt = self._identity(c, t, target, ctx["t_atoms"], ctx["t_members"], ctx["proj"])
-        conflict_ids = self._prospect(t, source, target)
-        with self._snapshot(5000) as c:
+            # ONE snapshot for validation, token version, identities, the READ-ONLY prospective
+            # overlay (new pins applied, no write/lock/sequence) and the warning details
+            conflict_ids = [
+                int(x)
+                for x in c.execute(
+                    text("SELECT public.entity_item_merge_overlay(:t,:s,:g)"),
+                    {"t": t, "s": source, "g": target},
+                ).scalar_one()
+            ]
+            if len(conflict_ids) > 200:
+                raise MergeFailure("group_too_large", ["separation_conflicts"])
             conflicts = list(
                 c.execute(
                     text(

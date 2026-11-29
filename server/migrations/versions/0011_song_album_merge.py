@@ -196,7 +196,8 @@ $fn$"""
 
 PARTITION_FN = """
 CREATE FUNCTION public.md_item_partition(
-  p_type text, p_mode text, p_atoms text[], p_plays bigint[], p_pool text)
+  p_type text, p_mode text, p_atoms text[], p_plays bigint[], p_pool text,
+  p_extra_pins text[] DEFAULT '{}')
 RETURNS TABLE (atom text, canon text)
 LANGUAGE plpgsql STABLE
 SET search_path = pg_catalog, pg_temp
@@ -218,7 +219,7 @@ BEGIN
     SELECT u.a, sum(u.n) AS plays,
            EXISTS (SELECT 1 FROM public.entity_merge_ops AS o
                     WHERE o.entity_type = p_type AND o.status = 'active' AND o.kind = 'merge'
-                      AND (o.source_key = u.a OR o.target_key = u.a)) AS pin
+                      AND (o.source_key = u.a OR o.target_key = u.a)) OR u.a = ANY (p_extra_pins) AS pin
       FROM unnest(p_atoms, p_plays) AS u(a, n) GROUP BY u.a) AS t;
   IF v_order IS NULL THEN RETURN; END IF;
   IF p_mode = 'id' THEN
@@ -230,7 +231,7 @@ BEGIN
       IF x = v_anchor THEN CONTINUE; END IF;
       SELECT EXISTS (SELECT 1 FROM public.entity_merge_ops AS o
                       WHERE o.entity_type = p_type AND o.status = 'active' AND o.kind = 'merge'
-                        AND (o.source_key = x OR o.target_key = x)) INTO v_pin;
+                        AND (o.source_key = x OR o.target_key = x)) OR x = ANY (p_extra_pins) INTO v_pin;
       SELECT EXISTS (SELECT 1 FROM public.entity_separation_rules AS s
                       WHERE s.entity_type = p_type
                         AND ((s.atom_lo = x AND s.atom_hi = ANY (v_comp))
@@ -247,7 +248,7 @@ BEGIN
     FOREACH x IN ARRAY v_order LOOP
       SELECT EXISTS (SELECT 1 FROM public.entity_merge_ops AS o
                       WHERE o.entity_type = p_type AND o.status = 'active' AND o.kind = 'merge'
-                        AND (o.source_key = x OR o.target_key = x)) INTO v_pin;
+                        AND (o.source_key = x OR o.target_key = x)) OR x = ANY (p_extra_pins) INTO v_pin;
       SELECT EXISTS (SELECT 1 FROM public.entity_separation_rules AS s
                       WHERE s.entity_type = p_type
                         AND ((s.atom_lo = x AND s.atom_hi = ANY (v_comp))
@@ -407,15 +408,20 @@ AS $fn$
      ORDER BY s.op_id LIMIT 201) AS x
 $fn$"""
 
-PROSPECT_FN = """
-CREATE FUNCTION public.entity_item_merge_prospect(p_type text, p_source text, p_target text)
+OVERLAY_FN = """
+CREATE FUNCTION public.entity_item_merge_overlay(p_type text, p_source text, p_target text)
 RETURNS bigint[]
-LANGUAGE plpgsql VOLATILE SECURITY DEFINER
+LANGUAGE plpgsql STABLE SECURITY DEFINER
 SET search_path = pg_catalog, pg_temp
 AS $fn$
 #variable_conflict use_column
 DECLARE
-  v_conf bigint[] := '{}'::bigint[];
+  v_key text;
+  v_atoms text[];
+  v_plays bigint[];
+  v_grp text[];
+  v_changed text[];
+  v_part text[];
 BEGIN
   IF p_type IS NULL OR p_type NOT IN ('song', 'album') OR p_source IS NULL OR p_target IS NULL
      OR p_source = p_target OR NOT public.md_item_key_ok(p_source) OR NOT public.md_item_key_ok(p_target) THEN
@@ -425,21 +431,31 @@ BEGIN
                     WHERE s.entity_type = p_type), false) THEN
     RAISE EXCEPTION USING ERRCODE = 'MD503', MESSAGE = 'search_unavailable';
   END IF;
-  PERFORM set_config('lock_timeout', '3000', true);
-  -- simulate the commit (new pins included) in a sub-transaction that is always rolled back
-  BEGIN
-    INSERT INTO public.entity_merge_ops (entity_type, kind, source_key, target_key, idempotency_key,
-           request_digest, created_via, display_name_from, display_image_from, display_name_key,
-           display_image_key, version_at_create)
-    VALUES (p_type, 'merge', p_source, p_target, gen_random_uuid(), decode('00', 'hex'), 'editor',
-            'target', 'target', p_target, p_target, 0);
-    PERFORM public.entity_effective_rebuild(p_type);
-    v_conf := public.md_item_group_conflicts(p_type, p_target);
-    RAISE EXCEPTION USING ERRCODE = 'MDRB0', MESSAGE = 'prospect_rollback';
-  EXCEPTION WHEN SQLSTATE 'MDRB0' THEN
-    NULL;
-  END;
-  RETURN v_conf;
+  -- READ-ONLY prospective projection: the commit's own partition function (md_item_partition) run on
+  -- the clusters that hold the two new pins, with the pins as an extra input; no write, no lock, no
+  -- sequence. Everything else keeps its current row key (source group -> target root).
+  SELECT coalesce(array_agg(DISTINCT p.legacy_key), '{}') INTO v_changed
+    FROM public.entity_row_projection AS p
+   WHERE p.entity_type = p_type AND p.atom IN (p_source, p_target);
+  SELECT coalesce(array_agg(DISTINCT p.atom), '{}') INTO v_grp
+    FROM public.entity_row_projection AS p
+   WHERE p.entity_type = p_type AND p.row_key IN (p_source, p_target)
+     AND p.legacy_key <> ALL (v_changed);
+  FOREACH v_key IN ARRAY v_changed LOOP
+    SELECT array_agg(p.atom), array_agg(p.dominant_occurrences) INTO v_atoms, v_plays
+      FROM public.entity_row_projection AS p WHERE p.entity_type = p_type AND p.legacy_key = v_key;
+    SELECT coalesce(array_agg(x.atom), '{}') INTO v_part
+      FROM public.md_item_partition(p_type, CASE WHEN left(v_key, 5) = 'name:' THEN 'key' ELSE 'id' END,
+                                    v_atoms, v_plays, v_key, ARRAY[p_source, p_target]) AS x
+     WHERE coalesce((SELECT m.canonical_key FROM public.entity_effective_map AS m
+                      WHERE m.entity_type = p_type AND m.member_key = x.canon), x.canon)
+           IN (p_source, p_target);
+    v_grp := v_grp || v_part;
+  END LOOP;
+  RETURN (SELECT coalesce(array_agg(x.op_id ORDER BY x.op_id), '{}'::bigint[]) FROM (
+    SELECT s.op_id FROM public.entity_separation_rules AS s
+     WHERE s.entity_type = p_type AND s.atom_lo = ANY (v_grp) AND s.atom_hi = ANY (v_grp)
+     ORDER BY s.op_id LIMIT 201) AS x);
 END
 $fn$"""
 
@@ -860,8 +876,8 @@ $fn$"""
 NEW_SIGS = (
     "md_item_key_ok(text)",
     "md_item_group_conflicts(text, text)",
-    "entity_item_merge_prospect(text, text, text)",
-    "md_item_partition(text, text, text[], bigint[], text)",
+    "entity_item_merge_overlay(text, text, text)",
+    "md_item_partition(text, text, text[], bigint[], text, text[])",
     "entity_projection_apply(text)",
     "entity_group_atoms(text, text, integer)",
     "entity_separate(text, text, text, text, boolean)",
@@ -1000,7 +1016,7 @@ def upgrade() -> None:
         LIVE_FN,
         GROUP_ATOMS_FN,
         GROUP_CONFLICTS_FN,
-        PROSPECT_FN,
+        OVERLAY_FN,
         ITEM_COMMIT_FN,
         SEPARATE_FN,
         UNDO_FN,
@@ -1012,7 +1028,7 @@ def upgrade() -> None:
         run(f"GRANT EXECUTE ON FUNCTION public.{sig} TO music_writer")
     run(f"GRANT EXECUTE ON FUNCTION public.{ITEM_COMMIT_SIG} TO music_api")
     run(
-        "GRANT EXECUTE ON FUNCTION public.entity_item_merge_prospect(text, text, text) TO music_api"
+        "GRANT EXECUTE ON FUNCTION public.entity_item_merge_overlay(text, text, text) TO music_api"
     )
 
     for table in (
