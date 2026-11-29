@@ -85,4 +85,4 @@ not measured.
 | same, no exclusion | 10 ms | |
 | alias-heavy: 200 source-group atoms match the query | 25 ms | exclusion is a hash anti join over the group; ~2000 rows removed by filter |
 
-There is no proven visited-row cap: the bound is the 2 s statement timeout plus this plan gate.
+Contract (§16.4): per-branch output cap, 2 s statement timeout, and these measured plan results for the tested workloads. It is not a visited-row bound.
