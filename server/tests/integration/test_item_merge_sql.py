@@ -560,3 +560,27 @@ def test_mutations_fail_closed_when_membership_not_ready_after_replay(db, t):
     with db.begin() as c:  # once ready again the same request goes through
         c.execute(text("UPDATE entity_search_state SET projection_ready=true"))
         assert commit(c, t, c3, d)["replayed"] is False
+
+
+@pytest.mark.parametrize("t", ["song", "album"])
+def test_undo_fails_closed_when_membership_not_ready_but_replays_already_undone(db, t):
+    a, b, c3 = ids(3)
+    with db.begin() as c:
+        for x in (a, b, c3):
+            seed_atom(c, t, x)
+        op1 = commit(c, t, a, b)["operation_id"]
+        op2 = commit(c, t, c3, b)["operation_id"]
+        c.execute(text("SELECT * FROM entity_merge_undo(:o,'x')"), {"o": op1})
+        c.execute(text("UPDATE entity_search_state SET projection_ready=false"))
+    with db.begin() as c:  # already undone: idempotent answer, no write
+        assert c.execute(text("SELECT changed FROM entity_merge_undo(:o,'x')"), {"o": op1}).scalar_one() is False
+    v = None
+    with db.connect() as c:
+        v = gen(c)
+    with pytest.raises(DBAPIError) as e:  # a FRESH undo would edit the graph over a stale projection
+        with db.begin() as c:
+            c.execute(text("SELECT * FROM entity_merge_undo(:o,'x')"), {"o": op2})
+    assert str(e.value.orig).splitlines()[0] == "search_unavailable"
+    with db.connect() as c:
+        assert gen(c) == v
+        assert c.execute(text("SELECT status FROM entity_merge_ops WHERE op_id=:o"), {"o": op2}).scalar_one() == "active"

@@ -788,6 +788,13 @@ BEGIN
     RETURN QUERY SELECT v_op.op_id, false, v_version;
     RETURN;
   END IF;
+  -- fail closed (after the already-undone answer): a fresh song/album undo edits the graph and
+  -- reapplies the projection, which must not happen over a stale membership
+  IF v_op.entity_type IN ('song', 'album') AND NOT coalesce(
+       (SELECT s.projection_ready FROM public.entity_search_state AS s
+         WHERE s.entity_type = v_op.entity_type), false) THEN
+    RAISE EXCEPTION USING ERRCODE = 'MD503', MESSAGE = 'search_unavailable';
+  END IF;
   UPDATE public.entity_merge_ops AS o
      SET status = 'undone', undone_at = now(), undone_reason = p_reason WHERE o.op_id = p_op_id;
   -- rebuild recomputes the map AND (song/album) the separation rules and the item projection
