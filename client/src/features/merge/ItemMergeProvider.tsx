@@ -2,10 +2,11 @@ import { createContext, useCallback, useContext, useEffect, useMemo, useRef, use
 import { useQueryClient } from '@tanstack/react-query'
 import type { ItemType } from '../../api/itemMerge'
 import { bumpDataEpoch } from '../../app/dataEpoch'
+import { primaryFocusable } from '../../components/ui/useRowMenu'
 import { MergeDialog, type MergeEntity } from './MergeDialog'
 
-// Contract: contracts/entity-merge-songs-albums.md §11.5.
-export type ItemMergeRequest = { entityType: ItemType; source: MergeEntity }
+// Contract: contracts/entity-merge-songs-albums.md §11.5. Artist rows reuse it with the existing artist dialog.
+export type ItemMergeRequest = { entityType: ItemType | 'artist'; source: MergeEntity }
 type Api = { request(request: ItemMergeRequest, list: HTMLElement | null): void }
 const Context = createContext<Api | null>(null)
 
@@ -25,9 +26,9 @@ function restoreFocus(sourceKey: string, targetKey: string, list: HTMLElement | 
     const sourceGone = !rowFor(sourceKey)
     const target = rowFor(targetKey)
     if (target && (sourceGone || Date.now() - started > FOCUS_GIVE_UP_MS)) {
-      const opener = target.querySelector<HTMLElement>('.row-menu-opener')
-      if (opener) opener.focus()
-      else target.focus()
+      const link = primaryFocusable(target)
+      if (link) link.focus()
+      else (list?.isConnected ? list : document.querySelector<HTMLElement>('[data-item-list]'))?.focus()
       return
     }
     if (Date.now() - started > FOCUS_GIVE_UP_MS) {
@@ -40,7 +41,7 @@ function restoreFocus(sourceKey: string, targetKey: string, list: HTMLElement | 
   attempt()
 }
 
-/** Owns the single song/album merge dialog, the success announcement and the post-merge refresh. */
+/** Owns the single song/album/artist-row merge dialog, the success announcement and the post-merge refresh. */
 export function ItemMergeProvider({ children }: { children: ReactNode }) {
   const client = useQueryClient()
   const [active, setActive] = useState<(ItemMergeRequest & { id: number }) | null>(null)

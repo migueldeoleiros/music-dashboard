@@ -23,7 +23,7 @@ export function SongRow({ song, excludeArtistKey }: { song: PublicSong; excludeA
   // Songs only (Q3): the displayed title/primary artist feed the YouTube Music query; the key comes only from `action`.
   const actions = useItemRowActions({ entityType: 'song', rowKey: song.action?.merge_source_key ?? title, title: song.title, primaryArtist: first?.label,
     artists: song.artists.map(a => a.label), imageUrl: song.image_url, action: song.action })
-  return <li {...actions.rowProps} className={`entity-row song-row has-row-menu${href ? ' row--link' : ''}`}>
+  return <li {...actions.rowProps} className={`entity-row song-row${href ? ' row--link' : ''}`}>
     <EntityImage src={song.image_url} label={title} size="md" decorative />
     <span className="song-cols">
       <span className="song-title">{href ? <a className="row-link" href={href}>{title}</a> : title}</span>

@@ -33,9 +33,9 @@ beforeEach(() => {
 afterEach(() => { cleanup(); vi.unstubAllGlobals() })
 
 const tracks = () => itemFixture<Ranking>('action_tracks_ranking').body
-const open = (row: HTMLElement) => fireEvent.keyDown(within(row).getByRole('button', { name: /^Actions for/ }), { key: 'ContextMenu' })
+const open = (row: HTMLElement) => fireEvent.contextMenu(row)
 
-it('track rows get a Song menu; each unavailable code shows its server reason verbatim; artist rows get none', () => {
+it('track rows get a Song menu; each unavailable code shows its server reason verbatim', () => {
   const data = tracks()
   render(<AppProviders client={client}><RankingList data={data} /></AppProviders>)
   const rows = screen.getAllByRole('listitem')
@@ -51,7 +51,8 @@ it('track rows get a Song menu; each unavailable code shows its server reason ve
   cleanup()
   const artists = { ...data, dimension: 'artists', items: data.items.map(item => ({ ...item, action: null })) } as Ranking
   render(<AppProviders client={client}><RankingList data={artists} /></AppProviders>)
-  expect(screen.queryByRole('button', { name: /^Actions for/ })).toBeNull()
+  open(screen.getAllByRole('listitem')[0])
+  expect(screen.getByRole('menu', { name: 'Artist actions' })).toBeTruthy()
 })
 
 it('album rows get an Album menu', () => {
@@ -82,7 +83,8 @@ it('success: bumps the data epoch, invalidates queries (not refresh), announces,
   await waitFor(() => expect(document.querySelector('.merge-toast')?.textContent).toMatch(/Merged ‘One More Time \(Radio Edit\)’ into ‘.+’\./))
   expect(screen.queryByRole('menu')).toBeNull()
   expect(document.querySelector('dialog[open]')).toBeNull()
-  // source row is still listed in this static test, so after the give-up delay the target row's opener gets focus
+  // source row is still listed in this static test, so after the give-up delay focus goes to the target row's
+  // primary focusable; these ranking rows have no link, so it falls back to the list container
   await act(async () => { await new Promise(resolve => setTimeout(resolve, 2700)) })
-  expect(document.activeElement?.closest('[data-item-key]')?.getAttribute('data-item-key')).toBe(target.key)
+  expect(document.activeElement).toBe(document.querySelector('[data-item-list]'))
 }, 10000)

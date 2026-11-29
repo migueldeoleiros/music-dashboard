@@ -527,7 +527,7 @@ and dialog close; a `role="status"` line "Merged ‘X’ into ‘Y’." is annou
 now showing the target key if present, else the list container (`tabIndex=-1`). Any 409 pagination
 error behaves as today (+ epoch bump). The dialog never mutates local data optimistically.
 11.6 **a11y/tests (R6):** menu roles/names, `aria-disabled` + description for unavailable, focus
-restoration (opener row, unmounted row fallback), long-press timing/cancel/click suppression with fake
+restoration (focused-at-open element, row link, unmounted row fallback), long-press timing/cancel/click suppression with fake
 timers and pointer events, contextmenu with modifiers, Shift+F10 on link, links/modifier clicks intact,
 unlock flow (zero commit POSTs until an explicit click; checkbox reset), warning step, Check-result,
 `scope` toggle, epoch refetch of rows. Visual/browser verification per `frontend-visual-verification`
@@ -615,8 +615,8 @@ never auto-submits, warning step, cache refresh, focus restoration; (9) no live-
    needed to veto artist-induced id-less song grouping).*
 7. **Q7 Cross-artist merges:** allowed with an informational `different_artist` warning vs blocked.
    *Default: allowed + warning (needed for feat./localized credit variants).*
-8. **Q8 Discoverability:** no visible ⋯ button on song/album rows (per roadmap: right-click, long-press,
-   Shift+F10). *Default: none; revisit after the first manual check.*
+8. **Q8 Discoverability:** no visible ⋯ button on song/album/artist-list rows (right-click, long-press,
+   Shift+F10). *Decided: none (user, after first manual check).*
 
 ---------------------------------------------------------------------------------------------------
 ## 15. Fixtures (`contracts/fixtures/entity-merge-songs-albums/`)
@@ -712,14 +712,19 @@ text (unchanged); `action.merge_source_key` = root key; YouTube Music query = di
 displayed primary artist. Label tie-breaks: label order is by holder, ties by key ascending; a missing
 holder label falls back to root's label, then the key text. Cross-artist merge verified on dashboard,
 artist rankings, credits, history and recent (T-R).
-16.7 **Keyboard access.** Every actionable row — links or not, available or not — contains one named
-focusable **menu opener** (`<button>` "Actions for ‘<title>’", in tab order, visually hidden until focus
-or hover, `aria-haspopup="menu"`, `aria-keyshortcuts="Shift+F10"`). Enter/Space/ArrowDown on it and
-Shift+F10/ContextMenu on the row open the menu; unavailable reasons are keyboard-reachable
-(focusable `aria-disabled` item with description). Escape restores focus to the opener (or, if the row
-unmounted after a merge, the list container). Q8 now asks only whether the opener should be *always
-visible*; default hidden-until-focus. Tests drive real Tab order and touch cancel/scroll, not only
-dispatched shortcuts. `§11.2` text "aria-keyshortcuts on the row" is replaced by this.
+16.7 **Keyboard access (amended: no opener).** Song/album rows have **no visible or hidden button** of any
+kind (no hover/focus-visible opener); the row menu is reached only by right-click, touch long-press and
+Shift+F10/ContextMenu on a focused element inside the row (the row link or inline link). The row carries
+`aria-haspopup="menu"` and `aria-keyshortcuts="Shift+F10"` (restores §11.2). Unavailable reasons are
+keyboard-reachable (focusable `aria-disabled` item with description). Escape/close restores focus to the
+element that was focused when the menu opened, else the row's first link, else (row gone after a merge)
+the list container (`tabIndex=-1`). Tests drive real Tab order and touch cancel/scroll, not only dispatched
+shortcuts. Rows with no focusable element are reachable by right-click/long-press only.
+16.7a **Artist rows (extension).** Artist rows in artist lists (dashboard artist ranking incl. hero, origin-map
+country artist list) use the same row menu ("Artist actions": Merge, Search on YouTube Music = artist URL
+builder). Merge opens the existing artist `MergeDialog` with the row's key as source when it is a reliable
+artist key (MBID or `name:`), else it is shown unavailable. After success the data epoch bumps as on the
+artist page. The artist page's `more_vert` ActionMenu is unchanged.
 16.8 **Ownership and sequencing.** R5 owns all projection writers/readers (`listening_sync.py`,
 `rebuild.py`, `application/public_history.py`, `application/artist_history.py`, `artwork_resolver.py`,
 `identity_index.py`) and deployment grants/`compose` env for the new host tool. Order: (1) R5 closes

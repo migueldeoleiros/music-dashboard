@@ -1,9 +1,8 @@
 import { useCallback, useEffect, useId, useRef, useState, type KeyboardEvent, type MouseEvent, type PointerEvent, type ReactNode } from 'react'
 import { createPortal } from 'react-dom'
 import { MenuList, type ActionMenuItem } from './ActionMenu'
-import { Icon } from './Icon'
 
-// Contract: contracts/entity-merge-songs-albums.md §11.2-11.3, §16.7.
+// Contract: contracts/entity-merge-songs-albums.md §11.2-11.3, §16.7 (amended: no visible opener).
 export const LONG_PRESS_MS = 500
 export const LONG_PRESS_SLOP_PX = 10
 const CLICK_GUARD_MS = 400
@@ -43,21 +42,21 @@ export function RowActionMenu({ label, items, anchor, initialFocus, onClose }: R
 export type RowMenuConfig = {
   /** Menu name, e.g. "Song actions". */
   label: string
-  /** Name of the keyboard-focusable opener inside the row, e.g. "Actions for ‘Intro’". */
-  openerLabel: string
   items: ActionMenuItem[]
 }
 
-type Open = { anchor: RowMenuAnchor; initial: 'first' | 'last' }
+type Open = { anchor: RowMenuAnchor }
+type Restore = { row: HTMLElement; focused: HTMLElement | null; container: HTMLElement | null }
 type Press = { pointerId: number; x: number; y: number; row: HTMLElement }
 
 const inside = (event: { currentTarget: Element; target: EventTarget }) => event.currentTarget.contains(event.target as Node)
 const rowOf = (element: Element) => element.closest<HTMLElement>('[data-item-key]') ?? (element as HTMLElement)
-/** Escape target (§16.7): the row's named opener first, then the list container if the row is gone. */
-function focusAfterClose(row: HTMLElement | null, container: HTMLElement | null) {
-  const opener = row?.isConnected ? row.querySelector<HTMLElement>('.row-menu-opener') : null
-  const target = opener ?? (container?.isConnected ? container : null)
-  target?.focus()
+/** The row's primary focusable element: its first link (the row link, else an inline link). */
+export const primaryFocusable = (row: HTMLElement | null) => row?.querySelector<HTMLElement>('a[href]') ?? null
+/** Focus target after close: what was focused at open, else the row's primary focusable, else the list container. */
+function focusAfterClose(saved: Restore) {
+  const candidates = [saved.focused, primaryFocusable(saved.row), saved.container]
+  candidates.find((node): node is HTMLElement => !!node?.isConnected)?.focus()
 }
 
 /**
@@ -92,23 +91,24 @@ function guardAfterLongPress() {
 
 /**
  * Row-level contextual menu triggers: right-click, touch long-press and Shift+F10 / ContextMenu key, plus a named,
- * keyboard-focusable opener button (visually hidden until focus/hover). Never touches clicks, links or scrolling:
- * the returned `rowProps` only add handlers to the row element; `children` (opener + menu) go inside it.
+ * no visible button (Q8). Never touches clicks, links or scrolling:
+ * the returned `rowProps` only add handlers/ARIA to the row element; `children` (the open menu) go inside it.
  * `config === null` disables everything.
  */
 export function useRowMenu(config: RowMenuConfig | null): { rowProps: Record<string, unknown>; children: ReactNode } {
   const [open, setOpen] = useState<Open | null>(null)
   const press = useRef<(Press & { timer: number }) | null>(null)
   const cancelScroll = useRef<(() => void) | null>(null)
-  const restore = useRef<{ row: HTMLElement; container: HTMLElement | null } | null>(null)
+  const restore = useRef<Restore | null>(null)
 
-  const show = useCallback((anchor: RowMenuAnchor, row: HTMLElement, initial: 'first' | 'last' = 'first') => {
-    restore.current = { row, container: row.closest<HTMLElement>('[data-item-list]') }
-    setOpen({ anchor, initial })
+  const show = useCallback((anchor: RowMenuAnchor, row: HTMLElement) => {
+    const active = document.activeElement
+    restore.current = { row, focused: active instanceof HTMLElement && row.contains(active) ? active : null, container: row.closest<HTMLElement>('[data-item-list]') }
+    setOpen({ anchor })
   }, [])
   const close = useCallback((restoreFocus: boolean) => {
     setOpen(null)
-    if (restoreFocus && restore.current) focusAfterClose(restore.current.row, restore.current.container)
+    if (restoreFocus && restore.current) focusAfterClose(restore.current)
   }, [])
 
   const stopPress = useCallback(() => {
@@ -168,27 +168,9 @@ export function useRowMenu(config: RowMenuConfig | null): { rowProps: Record<str
     show({ x: box.left, y: box.bottom + 4, flipY: box.top }, rowOf(event.currentTarget))
   }
 
-  const onOpenerKey = (event: KeyboardEvent<HTMLButtonElement>) => {
-    if (event.key !== 'ArrowDown' && event.key !== 'ArrowUp') return
-    event.preventDefault()
-    event.stopPropagation()
-    const box = event.currentTarget.getBoundingClientRect()
-    show({ x: box.left, y: box.bottom + 4, flipY: box.top }, rowOf(event.currentTarget), event.key === 'ArrowUp' ? 'last' : 'first')
-  }
-  const onOpenerClick = (event: MouseEvent<HTMLButtonElement>) => {
-    if (open) return close(false)
-    const box = event.currentTarget.getBoundingClientRect()
-    show({ x: box.left, y: box.bottom + 4, flipY: box.top }, rowOf(event.currentTarget))
-  }
-
   return {
-    rowProps: { onContextMenu, onPointerDown, onPointerMove, onPointerUp: onPointerEnd, onPointerCancel: onPointerEnd, onKeyDown },
-    children: <>
-      <button type="button" className="row-menu-opener" aria-label={config.openerLabel} aria-haspopup="menu" aria-expanded={open !== null}
-        aria-keyshortcuts="Shift+F10" onClick={onOpenerClick} onKeyDown={onOpenerKey}>
-        <Icon name="more_vert" size={20} />
-      </button>
-      {open && <RowActionMenu key={`${open.anchor.x}:${open.anchor.y}`} label={config.label} items={config.items} anchor={open.anchor} initialFocus={open.initial} onClose={close} />}
-    </>,
+    rowProps: { onContextMenu, onPointerDown, onPointerMove, onPointerUp: onPointerEnd, onPointerCancel: onPointerEnd, onKeyDown,
+      'aria-haspopup': 'menu', 'aria-keyshortcuts': 'Shift+F10' },
+    children: open && <RowActionMenu key={`${open.anchor.x}:${open.anchor.y}`} label={config.label} items={config.items} anchor={open.anchor} onClose={close} />,
   }
 }

@@ -3,6 +3,7 @@ import { EntityList } from '../../components/ui/EntityList'
 import { EntityRow } from '../../components/ui/EntityRow'
 import { useMediaQuery } from '../../components/ui/useMediaQuery'
 import type { Filters } from '../dashboard/filters'
+import { useItemRowActions } from '../merge/useItemRowActions'
 import { ArtistLink } from '../artist-history/ArtistLinks'
 import { useCountryArtists } from './useCountryArtists'
 import { formatMetric, useMetric } from '../../app/metric'
@@ -23,6 +24,15 @@ const SWIPE_CLOSE_PX = 64
 const GHOST_CLICK_MS = 500
 
 
+
+type CountryArtist = NonNullable<ReturnType<typeof useCountryArtists>['data']>['items'][number]
+
+/** Artist row with the shared row menu (right-click / long-press / Shift+F10). */
+function CountryArtistRow({ item, rank, value }: { item: CountryArtist; rank: number; value: string }) {
+  const actions = useItemRowActions({ entityType: 'artist', rowKey: item.key, title: item.label, imageUrl: item.image_url })
+  return <EntityRow rowProps={actions.rowProps} menu={actions.children} rank={rank} label={item.label || 'Missing metadata'}
+    labelContent={item.label ? <ArtistLink artist={{ key: item.key, label: item.label }} /> : undefined} src={item.image_url} value={value} />
+}
 
 function countryName(code: string): string {
   try { return new Intl.DisplayNames(['en'], { type: 'region' }).of(code) ?? code } catch { return code }
@@ -52,7 +62,8 @@ function Panel({ code, filters, onClose, restoreFocusRef }: { code: string; filt
     // preventScroll: moving focus in must not make the browser scroll the page to the panel.
     ref.current?.focus({ preventScroll: true })
     const onKey = (event: KeyboardEvent) => {
-      if (event.key === 'Escape' && !event.defaultPrevented) { event.preventDefault(); onCloseRef.current() }
+      // An open row menu owns Escape (it closes first).
+      if (event.key === 'Escape' && !event.defaultPrevented && !document.querySelector('.row-action-menu')) { event.preventDefault(); onCloseRef.current() }
     }
     document.addEventListener('keydown', onKey)
     return () => {
@@ -117,8 +128,8 @@ function Panel({ code, filters, onClose, restoreFocusRef }: { code: string; filt
     </header>
     {query.isPending && <p role="status" className="entity-empty">Loading artists…</p>}
     {query.isError && <div role="alert" className="entity-empty"><p>Could not load artists.</p><button type="button" onClick={() => void query.refetch()}>Retry</button></div>}
-    {query.data && <EntityList label={`Artists from ${name}`} maxHeight="none" empty="No artists for this country in this range.">
-      {items.map((item, index) => <EntityRow key={item.key} rank={index + 1} label={item.label || 'Missing metadata'} labelContent={item.label ? <ArtistLink artist={{ key: item.key, label: item.label }} /> : undefined} src={item.image_url} value={formatMetric(item.listens, metric)} />)}
+    {query.data && <EntityList label={`Artists from ${name}`} maxHeight="none" itemList empty="No artists for this country in this range.">
+      {items.map((item, index) => <CountryArtistRow key={item.key} item={item} rank={index + 1} value={formatMetric(item.listens, metric)} />)}
     </EntityList>}
   </aside>
   return sheet ? <><div className="sheet-backdrop" aria-hidden="true" onClick={() => { if (performance.now() - openedAt.current > GHOST_CLICK_MS) onClose() }} />{panel}</> : <div className="country-panel-slot">{panel}</div>

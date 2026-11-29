@@ -195,3 +195,13 @@ it('charts: coarse pointers open tooltips on tap and get bigger marks; mouse kee
   expect((buildPieOption(pie, { ...base, reducedMotion: true }) as { animation: boolean }).animation).toBe(false)
   expect((buildPieOption(pie, { ...base, reducedMotion: false }) as { animation: boolean }).animation).toBe(true)
 })
+
+it('mobile: an artist row in the sheet opens the row menu on right-click; Escape closes only the menu, not the sheet', async () => {
+  await openSheet()
+  const row = screen.getAllByRole('listitem')[0]
+  fireEvent.contextMenu(row)
+  expect(screen.getByRole('menu', { name: 'Artist actions' })).toBeTruthy()
+  fireEvent.keyDown(document, { key: 'Escape' })
+  expect(screen.queryByRole('menu')).toBeNull()
+  expect(screen.getByRole('dialog', { name: /Artists from/ })).toBeTruthy()
+})

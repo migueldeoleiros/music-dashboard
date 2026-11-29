@@ -51,7 +51,7 @@ it('plain, ctrl and middle clicks never open the menu and are not prevented', ()
   }
 })
 
-it('Shift+F10 and the ContextMenu key on the focused link open the menu; Escape restores focus to the row opener (§16.7)', () => {
+it('Shift+F10 and the ContextMenu key on the focused link open the menu; Escape restores focus to the element focused at open', () => {
   show()
   link().focus()
   fireEvent.keyDown(link(), { key: 'F10', shiftKey: true })
@@ -59,31 +59,25 @@ it('Shift+F10 and the ContextMenu key on the focused link open the menu; Escape 
   expect(document.activeElement).toBe(screen.getAllByRole('menuitem')[0])
   fireEvent.keyDown(document.activeElement!, { key: 'Escape' })
   expect(menu()).toBeNull()
-  expect(document.activeElement).toBe(screen.getByRole('button', { name: /^Actions for/ }))
+  expect(document.activeElement).toBe(link())
   fireEvent.keyDown(link(), { key: 'ContextMenu' })
   expect(menu()).toBeTruthy()
 })
 
-it('plain F10 does nothing; the opener is a named focusable button with menu semantics and works by keyboard', () => {
-  show()
+it('plain F10 does nothing; there is no opener button, the row carries the menu semantics', () => {
+  const row = show()
   fireEvent.keyDown(link(), { key: 'F10' })
   expect(menu()).toBeNull()
-  const opener = screen.getByRole('button', { name: 'Actions for ‘One More Time (Radio Edit)’' })
-  expect(opener.getAttribute('aria-haspopup')).toBe('menu')
-  expect(opener.getAttribute('aria-keyshortcuts')).toBe('Shift+F10')
-  expect(opener.tabIndex).toBe(0)
-  opener.focus()
-  fireEvent.keyDown(opener, { key: 'ArrowDown' })
-  expect(menu()).toBeTruthy()
-  fireEvent.keyDown(document.activeElement!, { key: 'Escape' })
-  expect(document.activeElement).toBe(opener)
-  fireEvent.click(opener)
-  expect(opener.getAttribute('aria-expanded')).toBe('true')
+  expect(screen.queryByRole('button', { name: /Actions for/ })).toBeNull()
+  expect(row.querySelector('button, .row-menu-opener')).toBeNull()
+  expect(row.getAttribute('aria-haspopup')).toBe('menu')
+  expect(row.getAttribute('aria-keyshortcuts')).toBe('Shift+F10')
+  expect(row.querySelectorAll('a[href]').length).toBeGreaterThan(0)
 })
 
 it('Search on YouTube Music uses displayed title + primary artist with safe attributes, even when Merge is unavailable', () => {
   show(ambiguous)
-  fireEvent.keyDown(screen.getAllByRole('button', { name: /Actions for/ })[0], { key: 'ContextMenu' })
+  fireEvent.keyDown(screen.getAllByRole('link')[0], { key: 'ContextMenu' })
   const search = screen.getByRole('menuitem', { name: 'Search on YouTube Music' }) as HTMLAnchorElement
   expect(search.href).toBe('https://music.youtube.com/search?q=Intro%20X')
   expect(search.target).toBe('_blank')
@@ -92,7 +86,7 @@ it('Search on YouTube Music uses displayed title + primary artist with safe attr
 
 it('unavailable Merge shows the server reason verbatim, is aria-disabled, described, focusable and does nothing', () => {
   show(ambiguous)
-  fireEvent.keyDown(screen.getByRole('button', { name: /Actions for/ }), { key: 'ContextMenu' })
+  fireEvent.keyDown(screen.getAllByRole('link')[0], { key: 'ContextMenu' })
   const merge = screen.getByRole('menuitem', { name: 'Merge' })
   expect(merge.getAttribute('aria-disabled')).toBe('true')
   const reason = ambiguous.action!.unavailable_reason!
@@ -107,7 +101,7 @@ it('unavailable Merge shows the server reason verbatim, is aria-disabled, descri
 
 it('a row with action null shows the client text "Merge is not available here."', () => {
   show({ ...eligible, action: null })
-  fireEvent.keyDown(screen.getByRole('button', { name: /Actions for/ }), { key: 'ContextMenu' })
+  fireEvent.keyDown(link(), { key: 'ContextMenu' })
   expect(screen.getByText('Merge is not available here.')).toBeTruthy()
 })
 
@@ -189,7 +183,7 @@ it('Android: a native contextmenu during the press opens the menu once and the d
   expect(screen.getAllByRole('menu')).toHaveLength(1)
 })
 
-it('touch long-press with nothing focused: Escape dismisses the menu and focus lands on the row opener', () => {
+it('touch long-press with nothing focused: Escape dismisses the menu and focus lands on the row link', () => {
   vi.useFakeTimers()
   show()
   expect(document.activeElement).toBe(document.body)
@@ -201,7 +195,7 @@ it('touch long-press with nothing focused: Escape dismisses the menu and focus l
   act(() => { (document.activeElement as HTMLElement).blur() })
   fireEvent.keyDown(document.body, { key: 'Escape' })
   expect(menu()).toBeNull()
-  expect(document.activeElement).toBe(screen.getByRole('button', { name: /^Actions for/ }))
+  expect(document.activeElement).toBe(link())
 })
 
 it('Escape with focus inside the menu closes only once and restores focus', () => {
@@ -210,7 +204,7 @@ it('Escape with focus inside the menu closes only once and restores focus', () =
   fireEvent.keyDown(link(), { key: 'F10', shiftKey: true })
   fireEvent.keyDown(document.activeElement!, { key: 'Escape' })
   expect(menu()).toBeNull()
-  expect(document.activeElement).toBe(screen.getByRole('button', { name: /^Actions for/ }))
+  expect(document.activeElement).toBe(link())
 })
 
 it('Escape falls back to the list container when the row disappeared while the menu was open', () => {
