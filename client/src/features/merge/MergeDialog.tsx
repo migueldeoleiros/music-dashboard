@@ -6,6 +6,7 @@ import {
 } from '../../api/merge'
 import { bumpDataEpoch } from '../../app/dataEpoch'
 import { EntityImage } from '../../components/ui/EntityImage'
+import { SearchField } from '../../components/ui/SearchField'
 import { useEditorAuth } from '../editor-auth/EditorAuth'
 import { IdentityDetails } from './IdentityDetails'
 import { useDebounced, useLoad } from './useLoad'
@@ -182,9 +183,7 @@ function SearchStep({ id, query, setQuery, term, candidates, retry, choose, clos
   else if (term.length >= MIN_QUERY && waiting) status = 'Searching…'
   else if (term.length >= MIN_QUERY && data) status = data.items.length ? `${data.items.length} ${data.items.length === 1 ? 'match' : 'matches'}${data.truncated ? ', more available: refine your search' : ''}.` : 'No matching artists.'
   return <>
-    <div className="unlock-field">
-      <input id={`${id}-q`} type="search" aria-label="Search artists" placeholder="Search artists" autoFocus maxLength={100} autoComplete="off" value={query} onChange={event => setQuery(event.target.value)} aria-describedby={`${id}-status`} />
-    </div>
+    <SearchField id={`${id}-q`} label="Search artists" autoFocus maxLength={100} value={query} onValueChange={setQuery} aria-describedby={`${id}-status`} />
     <p id={`${id}-status`} role="status" aria-live="polite" className={status ? 'entity-secondary' : 'sr-only'}>{status}</p>
     {data?.search_mode === 'prefix' && !waiting && <p className="entity-secondary">Fuzzy matching is unavailable; only names that start with your words are found.</p>}
     {candidates?.status === 'error' && !waiting && <p role="alert" className="error">{searchMessage(candidates.error)} <button type="button" onClick={retry}>Retry</button></p>}

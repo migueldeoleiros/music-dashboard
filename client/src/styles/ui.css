@@ -50,3 +50,8 @@ body:has(.floating-nav) .app { padding-top: calc(max(.75rem, env(safe-area-inset
 .action-menu-item { display: flex; align-items: center; min-height: var(--tap-size); padding: .5rem .75rem; font-size: .9rem; font-weight: 400; line-height: 1.2; text-align: left; text-decoration: none; color: var(--text); background: transparent; border: 0; border-radius: var(--radius-sm); cursor: pointer; }
 .action-menu-item:hover, .action-menu-item:focus-visible { color: var(--text); background: var(--accent-soft); }
 .action-menu-item:focus-visible { outline-offset: -2px; }
+
+/* Search field: leading icon inside the input; same height/radius as other inputs. */
+.search-field { position: relative; display: flex; align-items: center; min-width: 0; }
+.search-field .icon { position: absolute; left: .75rem; color: var(--text-muted); pointer-events: none; }
+.search-field input { width: 100%; min-width: 0; padding-left: 2.5rem; font-size: 1rem; color: var(--text); }
