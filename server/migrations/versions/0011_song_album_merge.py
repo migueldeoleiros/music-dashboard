@@ -1027,9 +1027,7 @@ def upgrade() -> None:
         run(f"REVOKE ALL ON FUNCTION public.{sig} FROM PUBLIC, music_api")
         run(f"GRANT EXECUTE ON FUNCTION public.{sig} TO music_writer")
     run(f"GRANT EXECUTE ON FUNCTION public.{ITEM_COMMIT_SIG} TO music_api")
-    run(
-        "GRANT EXECUTE ON FUNCTION public.entity_item_merge_overlay(text, text, text) TO music_api"
-    )
+    run("GRANT EXECUTE ON FUNCTION public.entity_item_merge_overlay(text, text, text) TO music_api")
 
     for table in (
         "entity_merge_overrides",
