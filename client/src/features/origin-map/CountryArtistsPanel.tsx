@@ -85,7 +85,7 @@ function Panel({ code, filters, onClose, restoreFocusRef }: { code: string; filt
     document.body.style.overflow = 'hidden'
     root.style.overflow = 'hidden'
     const onTab = (event: KeyboardEvent) => {
-      if (event.key !== 'Tab' || !ref.current) return
+      if (event.key !== 'Tab' || event.defaultPrevented || !ref.current) return
       const items = Array.from(ref.current.querySelectorAll<HTMLElement>(FOCUSABLE))
       if (!items.length) { event.preventDefault(); ref.current.focus(); return }
       const first = items[0]
