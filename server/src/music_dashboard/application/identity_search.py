@@ -42,6 +42,7 @@ from music_dashboard.domain.identity_keys import fold
 
 MAX_LIMIT = 20
 CAP = 200
+BRANCH_WINDOW = 1000  # rows per match branch before the 200-row cap (16.4 as amended)
 ALIASES_PER_ROOT = 3
 MIN_CHARS = 2
 MAX_CHARS = 100
@@ -374,7 +375,7 @@ class IdentitySearch:
                     {"t": entity_type, "q": folded, "qp": escape_like(folded) + "%"},
                 ).scalar()
             )
-        truncated = len(rows) > CAP or unresolved
+        truncated = len(rows) > CAP or unresolved or bool(rows and rows[0].capped)
         chosen: list[Any] = []
         seen: set[str] = set()
         more_roots = False
@@ -474,18 +475,36 @@ class IdentitySearch:
 
 
 def _item_sql(*, fuzzy: bool, long_query: bool, excluding: bool, scoped: bool) -> str:
+    # Every branch applies liveness, scope and the source-group exclusion BEFORE its own row bound
+    # (BRANCH_WINDOW + 1), so the source's aliases never consume the window and the work done is
+    # bounded by the window, not by how many atoms match (16.4 as amended). A branch that fills its
+    # window sets `capped` -> truncated.
+    where = "i.listens > 0"
+    if scoped:
+        where += " AND i.artist_keys && CAST(:ak AS text[])"
+    if excluding:
+        where += (
+            " AND NOT EXISTS (SELECT 1 FROM entity_row_projection x WHERE x.entity_type = :t "
+            "AND x.atom = i.key AND x.row_key = :excl)"
+        )
+    lim = f"LIMIT {BRANCH_WINDOW + 1}"
     branches = [
-        "SELECT i.key, 10 AS rk FROM entity_identity_index i WHERE i.entity_type = :t AND i.fold = :q",
-        "SELECT i.key, 20 FROM entity_identity_index i WHERE i.entity_type = :t AND i.fold LIKE :qp",
-        "SELECT w.key, 30 + w.field FROM entity_identity_words w "
-        "WHERE w.entity_type = :t AND w.word LIKE :qp",
+        f"(SELECT i.key, 10 AS rk, 1 AS br FROM entity_identity_index i "
+        f"WHERE i.entity_type = :t AND i.fold = :q AND {where} {lim})",
+        f"(SELECT i.key, 20, 2 FROM entity_identity_index i "
+        f"WHERE i.entity_type = :t AND i.fold LIKE :qp AND {where} {lim})",
+        f"(SELECT w.key, 30 + w.field, 3 FROM entity_identity_words w "
+        f"JOIN entity_identity_index i ON i.entity_type = w.entity_type AND i.key = w.key "
+        f"WHERE w.entity_type = :t AND w.word LIKE :qp AND {where} {lim})",
     ]
     if fuzzy and long_query:
         branches.append(
-            "SELECT i.key, 40 FROM entity_identity_index i WHERE i.entity_type = :t AND i.fold LIKE :qs"
+            f"(SELECT i.key, 40, 4 FROM entity_identity_index i "
+            f"WHERE i.entity_type = :t AND i.fold LIKE :qs AND {where} {lim})"
         )
         branches.append(
-            "SELECT i.key, 50 FROM entity_identity_index i WHERE i.entity_type = :t AND i.fold % :q"
+            f"(SELECT i.key, 50, 5 FROM entity_identity_index i "
+            f"WHERE i.entity_type = :t AND i.fold % :q AND {where} {lim})"
         )
     sim = "similarity(i.fold, :q)" if fuzzy else "0::real"
     exclusion = "AND p.row_key <> :excl" if excluding else ""
@@ -494,6 +513,8 @@ def _item_sql(*, fuzzy: bool, long_query: bool, excluding: bool, scoped: bool) -
     return f"""
 WITH cand AS ({" UNION ALL ".join(branches)}),
 best AS (SELECT key, min(rk) AS rk FROM cand GROUP BY key),
+capped AS (SELECT coalesce(bool_or(n > {BRANCH_WINDOW}), false) AS v
+             FROM (SELECT br, count(*) AS n FROM cand GROUP BY br) x),
 rows00 AS (
   SELECT b.key, b.rk / 10 AS cls, b.rk % 10 AS sub, i.label, i.listens, p.row_key AS root,
          {sim} AS sim, p.atom IS NULL AS unresolved
@@ -513,7 +534,8 @@ ranked AS (
     FROM rows1 r
 )
 SELECT key, cls, sim, label, listens, root,
-       coalesce((SELECT bool_or(unresolved) FROM rows00), false) AS unres FROM ranked
+       coalesce((SELECT bool_or(unresolved) FROM rows00), false) AS unres,
+       (SELECT v FROM capped) AS capped FROM ranked
  WHERE rn <= {ALIASES_PER_ROOT}
  ORDER BY cls, sub, sim DESC, listens DESC, key
  LIMIT {CAP + 1}"""

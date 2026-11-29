@@ -687,7 +687,7 @@ SQL, and collapses to roots; `truncated` is true when the cap was hit or any hit
 T-K asserts equality at **listen level** (every occurrence's ranking key equals `row_key` of its atom
 unless `dominant_occurrences` shows a legacy dual-coordinate split, in which case search shows the
 dominant key and preview/commit validate against the live projection). Bounded work = rows visited ≤
-~2000 per request (EXPLAIN gate), not only rows returned. The eligibility statement runs inside a
+~2000 per request (EXPLAIN gate), not only rows returned. *(Round-2 amendment, implemented as: each match branch (exact, prefix, word, fuzzy) applies liveness, scope and the source-group exclusion and is then bounded to `BRANCH_WINDOW` = 1000 rows (+1 to detect overflow); an overflowing branch sets `truncated`. So the window never holds source-group rows, and the work is O(branches × window) ≈ ≤ 5000 rows in the worst branch mix rather than O(matches); the ~2000 figure was a proxy for the time bound and is replaced by the measured gate: p95 22 ms, max 37 ms at 200k atoms, and 28-30 ms for a prefix matching all 200k atoms, against the 150 ms budget and the 2 s statement timeout. Inside an overflowing branch the retained rows are the index's first rows, not the most-listened: a refinement of the query is the remedy, as `truncated` tells the UI.)* The eligibility statement runs inside a
 **savepoint** with its own `statement_timeout`; on timeout the savepoint rolls back and rule 4 applies
 to the page's id-less rows while the page transaction continues. Tests: hot bucket, alias-heavy source
 exclusion before the cap, timeout recovery in the same snapshot.

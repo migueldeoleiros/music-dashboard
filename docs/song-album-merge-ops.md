@@ -88,7 +88,7 @@ downgrade FAILS CLOSED; move or drop it deliberately. Neither archive is readabl
 | `separate` / `undo` transaction | interactive | 0.3 s each (process start included) |
 | `verify --separations` | interactive | 2.0 s |
 | reader overhead, empty rule set | <= +2% | 10 interleaved runs main `5e6832e` vs HEAD (cold 100,030 listens, medians): rankings/artists -0.2%, rankings/albums +0.5%, rankings/tracks -0.3%, evolution/artists -1.0%, evolution/genres -0.7%, pies/genres -0.7%, heatmap -0.8%, health -1.5% (SQL text unchanged when no song/album rules or map exist) |
-| candidates p95 at 200k atoms | < 150 ms | 114-120 ms (synthetic, worst case `scope=all` prefix matching 11k atoms 128 ms); fuzzy plan index-only, 3.5-38 ms |
+| candidates p95 at 200k atoms | < 150 ms | 22.5 ms (synthetic, max 37 ms; a prefix matching all 200k atoms 28-30 ms; per-branch window of 1000 rows); fuzzy plan index-only, 3.5-38 ms |
 | writer sync-hook overhead (ingest, 100k-listen DB) | none stated | median 10 / 100 / 1000-listen batch: baseline 48 / 95 / 1142 ms, HEAD 400 / 626 / 4141 ms. 5000-listen bulk batch: 10.9 s (above 3000 touched atoms the projection refresh is deferred to `ensure_fresh`, which the sync worker runs once per run) |
 
 ## Grants matrix
