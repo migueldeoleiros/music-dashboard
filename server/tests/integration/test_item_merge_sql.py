@@ -523,3 +523,40 @@ def test_override_mismatch_is_decided_after_replay_and_stale(db, t):
                     {"t": t, "s": c3, "g": d, "i": uuid.uuid4(), "v": version},
                 )
         assert str(e.value.orig).splitlines()[0] == want
+
+
+# ------------------------------------------------------------------ B2: fail closed while not ready
+
+
+@pytest.mark.parametrize("t", ["song", "album"])
+def test_mutations_fail_closed_when_membership_not_ready_after_replay(db, t):
+    a, b, c3, d = ids(4)
+    with db.begin() as c:
+        for x in (a, b, c3, d):
+            seed_atom(c, t, x)
+    idem = uuid.uuid4()
+    with db.begin() as c:
+        first = commit(c, t, a, b, idem=idem)
+        c.execute(text("UPDATE entity_search_state SET projection_ready=false"))
+    with db.begin() as c:  # replay is answered from the stored op, not blocked by readiness
+        again = commit(c, t, a, b, idem=idem)
+    assert again["replayed"] and again["operation_id"] == first["operation_id"]
+    # new item mutations (ID-sourced too) are refused, nothing is written
+    assert err(db, t, c3, d)[0] == "search_unavailable"
+    with pytest.raises(DBAPIError) as e:
+        with db.begin() as c:
+            separate(c, t, c3, d)
+    assert str(e.value.orig).splitlines()[0] == "search_unavailable"
+    with pytest.raises(DBAPIError) as e:
+        with db.begin() as c:
+            c.execute(
+                text("SELECT public.entity_item_merge_prospect(:t,:s,:g)"),
+                {"t": t, "s": c3, "g": d},
+            )
+    assert str(e.value.orig).splitlines()[0] == "search_unavailable"
+    with db.connect() as c:
+        assert gen(c) == 1
+        assert c.execute(text("SELECT count(*) FROM entity_separation_rules")).scalar_one() == 0
+    with db.begin() as c:  # once ready again the same request goes through
+        c.execute(text("UPDATE entity_search_state SET projection_ready=true"))
+        assert commit(c, t, c3, d)["replayed"] is False

@@ -370,8 +370,10 @@ COMMON_MAPPED = _P1 + _CRED_M + _P2 + _GRP1 + _P3 + _GRP2 + _VAL_M
 # Item stage (song/album rules, contract 5.1/16.1): ONLY when the snapshot has song/album rules.
 # The Phase 2 values keep their text under the name `*_values0`; the stage then re-keys each
 # listen: final = the shared projection row of its atom (row_key, already holding partition
-# effects and the manual map) of the (atom, legacy key) membership of this listen, when the
-# projection is ready, else the manual map applied to the legacy key (degraded). Merged groups
+# effects and the manual map) of the (atom, legacy key) membership of this listen. While the
+# projection is NOT ready (deferred refresh) an atom without that exact membership keeps its
+# last-ready dominant row (never a partition-less rejoin); atoms never projected get the manual map
+# applied to the legacy key. Merged groups
 # take the holder label (root self-row of the map); mbid only for id roots, state follows it.
 _UUID = "'^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$'"
 
@@ -398,7 +400,12 @@ def _item_stage(kind: str, etype: str, id_expr: str, title_col: str) -> str:
   AND p.legacy_key=v.key
  LEFT JOIN entity_effective_map m ON m.entity_type='{etype}' AND m.member_key=v.key
  CROSS JOIN {kind}_ready rd
- CROSS JOIN LATERAL (SELECT CASE WHEN rd.ok AND p.atom IS NOT NULL THEN p.row_key
+ LEFT JOIN entity_row_projection p2 ON NOT rd.ok AND p.atom IS NULL AND p2.entity_type='{etype}'
+  AND p2.atom=coalesce({id_expr},
+    'name:' || jsonb_build_array(coalesce(a.folded,''),coalesce(n.folded,''))::text)
+  AND p2.is_dominant
+ CROSS JOIN LATERAL (SELECT CASE WHEN p.atom IS NOT NULL THEN p.row_key
+                                 WHEN p2.atom IS NOT NULL THEN p2.row_key
                                  ELSE coalesce(m.canonical_key, v.key) END AS key) f
  LEFT JOIN entity_effective_map r ON r.entity_type='{etype}' AND r.member_key=f.key
 ), {kind}_values AS (

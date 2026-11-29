@@ -150,6 +150,8 @@ def map_item_db_error(exc: DBAPIError) -> MergeFailure | str:
     message = getattr(diag, "message_primary", None)
     if sqlstate == "55P03":
         return "busy"
+    if sqlstate == "MD503":
+        return "not_ready"
     if message in ITEM_COMMIT_ERRORS and str(sqlstate or "").startswith("MD"):
         detail = getattr(diag, "message_detail", None)
         if not detail:
@@ -158,6 +160,12 @@ def map_item_db_error(exc: DBAPIError) -> MergeFailure | str:
             message, detail.split(",") if message == "separation_conflict" else [detail]
         )
     return "unavailable"
+
+
+def _db_failure(mapped: str) -> Exception:
+    if mapped == "busy":
+        return Busy()
+    return SearchUnavailable() if mapped == "not_ready" else Unavailable()
 
 
 def key_shape_ok(key: str) -> bool:
@@ -517,7 +525,7 @@ class ItemMerge:
             mapped = map_item_db_error(exc)
             if isinstance(mapped, MergeFailure):
                 raise mapped from None
-            raise (Busy() if mapped == "busy" else Unavailable()) from None
+            raise _db_failure(mapped) from None
         except SQLAlchemyError:
             raise Unavailable from None
         if len(ids) > 200:
@@ -658,7 +666,7 @@ class ItemMerge:
             mapped = map_item_db_error(exc)
             if isinstance(mapped, MergeFailure):
                 raise mapped from None
-            raise (Busy() if mapped == "busy" else Unavailable()) from None
+            raise _db_failure(mapped) from None
         except SQLAlchemyError:
             raise Unavailable from None
         result = ItemMergeResult(

@@ -95,3 +95,30 @@ def test_phase2_parity_without_rules_then_separation_holds_on_non_dominant_tier(
         separate(c, "song", P1, P2)
     # the 2 grouped-tier listens of P1 must NOT stay pooled with P2 (separation enforced there too)
     assert plays(env) == {P1: 5, GROUPED: 4}
+
+
+def test_deferred_refresh_failure_keeps_readers_partitioned_blocks_commits_then_recovers(
+    env, api_url, monkeypatch
+):
+    from music_dashboard.application.jobs import sync as sync_job
+    from tests.integration.test_item_merge_sql import commit as sql_commit
+
+    with env.db.begin() as c:
+        separate(c, "song", P1, P2)
+    sep_view = plays(env)
+    with env.db.begin() as c:  # an oversize ingest / artist merge deferred the refresh
+        c.execute(text("UPDATE entity_search_state SET projection_ready=false"))
+    assert plays(env) == sep_view  # readers: last-ready partition, no rejoin
+    monkeypatch.setattr(item_projection, "refresh", lambda *a, **k: (_ for _ in ()).throw(OSError))
+    sync_job._ensure_item_projection(env.db)  # best effort: failure is swallowed ...
+    assert plays(env) == sep_view  # ... and the window stays safe for readers
+    with pytest.raises(Exception, match="search_unavailable"):  # commits fail closed
+        with env.db.begin() as c:
+            sql_commit(c, "song", P1, P2)
+    monkeypatch.undo()
+    sync_job._ensure_item_projection(env.db)  # recovery
+    with env.db.connect() as c:
+        ready = c.execute(
+            text("SELECT projection_ready FROM entity_search_state WHERE entity_type='song'")
+        ).scalar_one()
+    assert ready is True and plays(env) == sep_view

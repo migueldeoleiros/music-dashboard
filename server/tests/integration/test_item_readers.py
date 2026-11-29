@@ -255,13 +255,22 @@ def test_pin_keeps_manual_endpoint_canonical_and_album_merge_sums(env):
     assert items[T2]["mbid"] == T2 and items[T2]["metadata_state"] == "resolved"
 
 
-def test_projection_not_ready_degrades_to_manual_map_only(env):
+def test_projection_not_ready_keeps_serving_the_last_ready_partition(env):
+    """Deferral (oversize ingest, artist merge/undo) must never rejoin separated albums."""
     with env.db.begin() as c:
         separate(c, "album", T1, T2)
         commit(c, "song", R2, R1)
         c.execute(text("UPDATE entity_search_state SET projection_ready=false"))
-    assert listens(env.items("albums")) == {G1: 7, GB: 1, T1: 4}  # partition effect not applied
-    assert listens(env.items("tracks"))[R1] == 7  # M[legacy_key] still merges
+    assert listens(env.items("albums")) == {G1: 7, GB: 1, T1: 3, T2: 1}  # partition still applied
+    assert listens(env.items("tracks"))[R1] == 7
+    assert {k: v.listens for k, v in env.page(A, "albums").items()} == {G1: 7, T1: 3, T2: 1}
+    # an artist merge/undo moved the legacy key of the atoms: last-ready partition still wins
+    with env.db.begin() as c:
+        c.execute(
+            text("UPDATE entity_row_projection SET legacy_key='name:stale' WHERE atom=:a"),
+            {"a": T2},
+        )
+    assert listens(env.items("albums")) == {G1: 7, GB: 1, T1: 3, T2: 1}
 
 
 # ------------------------------------------------------------------ P5: history / recent actions

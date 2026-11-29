@@ -421,6 +421,10 @@ BEGIN
      OR p_source = p_target OR NOT public.md_item_key_ok(p_source) OR NOT public.md_item_key_ok(p_target) THEN
     RAISE EXCEPTION USING ERRCODE = 'MD400', MESSAGE = 'invalid_request';
   END IF;
+  IF NOT coalesce((SELECT s.projection_ready FROM public.entity_search_state AS s
+                    WHERE s.entity_type = p_type), false) THEN
+    RAISE EXCEPTION USING ERRCODE = 'MD503', MESSAGE = 'search_unavailable';
+  END IF;
   PERFORM set_config('lock_timeout', '3000', true);
   -- simulate the commit (new pins included) in a sub-transaction that is always rolled back
   BEGIN
@@ -509,6 +513,11 @@ BEGIN
       coalesce(ARRAY(SELECT x.separation_op_id FROM public.entity_merge_overrides AS x
                       WHERE x.op_id = v_op.op_id ORDER BY x.separation_op_id), '{}'::bigint[]);
     RETURN;
+  END IF;
+  -- 1b. fail closed: membership (the projection) must be ready for ANY new item mutation (B2)
+  IF NOT coalesce((SELECT s.projection_ready FROM public.entity_search_state AS s
+                    WHERE s.entity_type = p_type), false) THEN
+    RAISE EXCEPTION USING ERRCODE = 'MD503', MESSAGE = 'search_unavailable';
   END IF;
   -- 2. signed token + graph version (global generation)
   IF p_token_ok IS NOT TRUE OR p_expected_version <> v_version THEN
@@ -681,6 +690,10 @@ BEGIN
   IF FOUND THEN  -- idempotent per unordered pair: no write, no bump
     RETURN QUERY SELECT v_op.op_id, false, '{}'::bigint[], v_version;
     RETURN;
+  END IF;
+  IF NOT coalesce((SELECT s.projection_ready FROM public.entity_search_state AS s
+                    WHERE s.entity_type = p_type), false) THEN
+    RAISE EXCEPTION USING ERRCODE = 'MD503', MESSAGE = 'search_unavailable';
   END IF;
   -- both atoms must be live: index row with listens (atoms are keyed by themselves)
   IF (SELECT count(*) FROM public.entity_identity_index AS i
