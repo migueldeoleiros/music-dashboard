@@ -177,13 +177,15 @@ function SearchStep({ id, query, setQuery, term, candidates, retry, choose, clos
   const waiting = query.trim() !== term || candidates?.status === 'loading'
   const data = candidates?.status === 'ready' ? candidates.data : null
   let status = ''
-  if (term.length >= MIN_QUERY && waiting) status = 'Searching…'
+  // The hint appears only once the user has typed something too short; the empty step stays title + input.
+  if (query.trim() !== '' && term.length < MIN_QUERY) status = `Type at least ${MIN_QUERY} characters.`
+  else if (term.length >= MIN_QUERY && waiting) status = 'Searching…'
   else if (term.length >= MIN_QUERY && data) status = data.items.length ? `${data.items.length} ${data.items.length === 1 ? 'match' : 'matches'}${data.truncated ? ', more available: refine your search' : ''}.` : 'No matching artists.'
   return <>
     <div className="unlock-field">
       <input id={`${id}-q`} type="search" aria-label="Search artists" placeholder="Search artists" autoFocus maxLength={100} autoComplete="off" value={query} onChange={event => setQuery(event.target.value)} aria-describedby={`${id}-status`} />
     </div>
-    <p id={`${id}-status`} role="status" aria-live="polite" className="entity-secondary" hidden={!status}>{status}</p>
+    <p id={`${id}-status`} role="status" aria-live="polite" className={status ? 'entity-secondary' : 'sr-only'}>{status}</p>
     {data?.search_mode === 'prefix' && !waiting && <p className="entity-secondary">Fuzzy matching is unavailable; only names that start with your words are found.</p>}
     {candidates?.status === 'error' && !waiting && <p role="alert" className="error">{searchMessage(candidates.error)} <button type="button" onClick={retry}>Retry</button></p>}
     {data && !waiting && <ul className="merge-candidates">{data.items.map(item => <li key={item.key}>
@@ -221,7 +223,7 @@ function ConfirmStep({ id, step, preview, busy, nameFrom, imageFrom, setNameFrom
   }
   const { source, target } = data
   return <>
-    <p id={`${id}-summary`} className="merge-summary">“{source.label}” will be merged into “{target.label}”. Listening history is not changed; only the server owner can undo this.</p>
+    <p id={`${id}-summary`} className="merge-summary">“{source.label}” will be merged into “{target.label}”. Listening history is not changed; only the server owner can undo this. Links to “{source.label}” will open “{target.label}”.</p>
     <div className="merge-sides">
       <section aria-label="Source: merged away"><h3>Merged away</h3><strong>{source.label}</strong><IdentityDetails identity={source} /></section>
       <section aria-label="Target: kept"><h3>Kept</h3><strong>{target.label}</strong><IdentityDetails identity={target} /></section>

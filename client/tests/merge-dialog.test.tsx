@@ -74,8 +74,11 @@ it('has an accessible name, searches only after a debounce with ≥2 chars, and 
   expect(live.getByText(/FR · electronic, house, disco/)).toBeTruthy()
   expect(screen.getByRole('status').textContent).toMatch(/3 matches/)
   fireEvent.change(input, { target: { value: 'x' } })
-  // Below the minimum there is no hint copy: the status region is hidden.
-  await waitFor(() => expect(screen.queryByRole('status')).toBeNull())
+  await waitFor(() => expect(screen.getByRole('status').textContent).toMatch(/at least 2/))
+  // Empty input: the live region stays mounted but empty and visually hidden (step looks like title + input).
+  fireEvent.change(input, { target: { value: '' } })
+  await waitFor(() => expect(screen.getByRole('status').textContent).toBe(''))
+  expect(screen.getByRole('status').className).toBe('sr-only')
 })
 
 it('reports prefix mode, empty and unavailable search states', async () => {
@@ -97,6 +100,7 @@ it('shows explicit source → target confirmation with real name/image previews,
   expect(new URL(gets('/preview')[0].url, 'http://x').searchParams.get('target_key')).toBe(TARGET_KEY)
   const summary = document.querySelector('[id$="-summary"]')!.textContent!
   expect(summary).toMatch(/“Daft Punk” will be merged into “Daft Punk”/)
+  expect(summary).toMatch(/Links to “Daft Punk” will open “Daft Punk”/)
   const name = screen.getByRole('group', { name: 'Show name from' })
   const image = screen.getByRole('group', { name: 'Show image from' })
   expect((within(name).getByRole('radio', { name: /Target/ }) as HTMLInputElement).checked).toBe(true)
