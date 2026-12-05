@@ -65,6 +65,7 @@ def test_all_chart_families_and_get_only() -> None:
             expected = {"from", "to", "tz", "limit", "metric"}
             if path == "/api/summary":  # fixed semantics: no limit or metric
                 expected = {"from", "to", "tz"}
+            expected |= {"snapshot"}  # optional pin
             expected |= {"code"} if "{code}" in path else set()
             assert params == expected
             assert "422" not in operations["get"]["responses"]

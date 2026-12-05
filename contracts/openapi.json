@@ -393,6 +393,17 @@
           },
           "range": {
             "$ref": "#/components/schemas/DateRange"
+          },
+          "snapshot": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/SnapshotInfo"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Snapshot that served this response; null on the legacy path"
           }
         },
         "required": [
@@ -544,10 +555,22 @@
           "code": {
             "enum": [
               "invalid_request",
-              "unavailable"
+              "unavailable",
+              "snapshot_expired"
             ],
             "title": "Code",
             "type": "string"
+          },
+          "current_snapshot_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Current Snapshot Id"
           },
           "details": {
             "items": {
@@ -632,6 +655,17 @@
             },
             "title": "Series",
             "type": "array"
+          },
+          "snapshot": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/SnapshotInfo"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Snapshot that served this response; null on the legacy path"
           }
         },
         "required": [
@@ -807,6 +841,17 @@
           },
           "range": {
             "$ref": "#/components/schemas/DateRange"
+          },
+          "snapshot": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/SnapshotInfo"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Snapshot that served this response; null on the legacy path"
           },
           "week_starts_on": {
             "const": "monday",
@@ -2327,6 +2372,17 @@
             },
             "title": "Slices",
             "type": "array"
+          },
+          "snapshot": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/SnapshotInfo"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Snapshot that served this response; null on the legacy path"
           }
         },
         "required": [
@@ -2561,6 +2617,17 @@
           },
           "range": {
             "$ref": "#/components/schemas/DateRange"
+          },
+          "snapshot": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/SnapshotInfo"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Snapshot that served this response; null on the legacy path"
           }
         },
         "required": [
@@ -2775,6 +2842,27 @@
         "title": "SeparationPair",
         "type": "object"
       },
+      "SnapshotInfo": {
+        "additionalProperties": false,
+        "properties": {
+          "built_at": {
+            "format": "date-time",
+            "title": "Built At",
+            "type": "string"
+          },
+          "id": {
+            "minimum": 1.0,
+            "title": "Id",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "id",
+          "built_at"
+        ],
+        "title": "SnapshotInfo",
+        "type": "object"
+      },
       "SummaryResponse": {
         "additionalProperties": false,
         "properties": {
@@ -2824,6 +2912,17 @@
           },
           "range": {
             "$ref": "#/components/schemas/DateRange"
+          },
+          "snapshot": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/SnapshotInfo"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Snapshot that served this response; null on the legacy path"
           },
           "tracks": {
             "description": "Distinct tracks",
@@ -3386,6 +3485,25 @@
         "operationId": "countries",
         "parameters": [
           {
+            "description": "Statistics snapshot id to pin; 410 if retired or unknown",
+            "in": "query",
+            "name": "snapshot",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "minimum": 1,
+                  "type": "integer"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Statistics snapshot id to pin; 410 if retired or unknown",
+              "title": "Snapshot"
+            }
+          },
+          {
             "description": "Inclusive local start date",
             "in": "query",
             "name": "from",
@@ -3469,6 +3587,16 @@
               }
             },
             "description": "Bad Request"
+          },
+          "410": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Gone"
           }
         },
         "summary": "Get",
@@ -3490,6 +3618,25 @@
               "description": "Uppercase ISO 3166-1 alpha-2 country code",
               "title": "Code",
               "type": "string"
+            }
+          },
+          {
+            "description": "Statistics snapshot id to pin; 410 if retired or unknown",
+            "in": "query",
+            "name": "snapshot",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "minimum": 1,
+                  "type": "integer"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Statistics snapshot id to pin; 410 if retired or unknown",
+              "title": "Snapshot"
             }
           },
           {
@@ -3576,6 +3723,16 @@
               }
             },
             "description": "Bad Request"
+          },
+          "410": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Gone"
           }
         },
         "summary": "Country Artists",
@@ -3660,6 +3817,25 @@
         "operationId": "evolution_artists",
         "parameters": [
           {
+            "description": "Statistics snapshot id to pin; 410 if retired or unknown",
+            "in": "query",
+            "name": "snapshot",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "minimum": 1,
+                  "type": "integer"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Statistics snapshot id to pin; 410 if retired or unknown",
+              "title": "Snapshot"
+            }
+          },
+          {
             "description": "Inclusive local start date",
             "in": "query",
             "name": "from",
@@ -3743,6 +3919,16 @@
               }
             },
             "description": "Bad Request"
+          },
+          "410": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Gone"
           }
         },
         "summary": "Get",
@@ -3756,6 +3942,25 @@
         "operationId": "evolution_genres",
         "parameters": [
           {
+            "description": "Statistics snapshot id to pin; 410 if retired or unknown",
+            "in": "query",
+            "name": "snapshot",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "minimum": 1,
+                  "type": "integer"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Statistics snapshot id to pin; 410 if retired or unknown",
+              "title": "Snapshot"
+            }
+          },
+          {
             "description": "Inclusive local start date",
             "in": "query",
             "name": "from",
@@ -3839,6 +4044,16 @@
               }
             },
             "description": "Bad Request"
+          },
+          "410": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Gone"
           }
         },
         "summary": "Get",
@@ -3872,6 +4087,25 @@
       "get": {
         "operationId": "heatmap",
         "parameters": [
+          {
+            "description": "Statistics snapshot id to pin; 410 if retired or unknown",
+            "in": "query",
+            "name": "snapshot",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "minimum": 1,
+                  "type": "integer"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Statistics snapshot id to pin; 410 if retired or unknown",
+              "title": "Snapshot"
+            }
+          },
           {
             "description": "Inclusive local start date",
             "in": "query",
@@ -3956,6 +4190,16 @@
               }
             },
             "description": "Bad Request"
+          },
+          "410": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Gone"
           }
         },
         "summary": "Get",
@@ -4937,6 +5181,25 @@
         "operationId": "pies_artists",
         "parameters": [
           {
+            "description": "Statistics snapshot id to pin; 410 if retired or unknown",
+            "in": "query",
+            "name": "snapshot",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "minimum": 1,
+                  "type": "integer"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Statistics snapshot id to pin; 410 if retired or unknown",
+              "title": "Snapshot"
+            }
+          },
+          {
             "description": "Inclusive local start date",
             "in": "query",
             "name": "from",
@@ -5020,6 +5283,16 @@
               }
             },
             "description": "Bad Request"
+          },
+          "410": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Gone"
           }
         },
         "summary": "Get",
@@ -5033,6 +5306,25 @@
         "operationId": "pies_genres",
         "parameters": [
           {
+            "description": "Statistics snapshot id to pin; 410 if retired or unknown",
+            "in": "query",
+            "name": "snapshot",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "minimum": 1,
+                  "type": "integer"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Statistics snapshot id to pin; 410 if retired or unknown",
+              "title": "Snapshot"
+            }
+          },
+          {
             "description": "Inclusive local start date",
             "in": "query",
             "name": "from",
@@ -5116,6 +5408,16 @@
               }
             },
             "description": "Bad Request"
+          },
+          "410": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Gone"
           }
         },
         "summary": "Get",
@@ -5129,6 +5431,25 @@
         "operationId": "rankings_albums",
         "parameters": [
           {
+            "description": "Statistics snapshot id to pin; 410 if retired or unknown",
+            "in": "query",
+            "name": "snapshot",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "minimum": 1,
+                  "type": "integer"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Statistics snapshot id to pin; 410 if retired or unknown",
+              "title": "Snapshot"
+            }
+          },
+          {
             "description": "Inclusive local start date",
             "in": "query",
             "name": "from",
@@ -5212,6 +5533,16 @@
               }
             },
             "description": "Bad Request"
+          },
+          "410": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Gone"
           }
         },
         "summary": "Get",
@@ -5225,6 +5556,25 @@
         "operationId": "rankings_artists",
         "parameters": [
           {
+            "description": "Statistics snapshot id to pin; 410 if retired or unknown",
+            "in": "query",
+            "name": "snapshot",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "minimum": 1,
+                  "type": "integer"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Statistics snapshot id to pin; 410 if retired or unknown",
+              "title": "Snapshot"
+            }
+          },
+          {
             "description": "Inclusive local start date",
             "in": "query",
             "name": "from",
@@ -5308,6 +5658,16 @@
               }
             },
             "description": "Bad Request"
+          },
+          "410": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Gone"
           }
         },
         "summary": "Get",
@@ -5321,6 +5681,25 @@
         "operationId": "rankings_genres",
         "parameters": [
           {
+            "description": "Statistics snapshot id to pin; 410 if retired or unknown",
+            "in": "query",
+            "name": "snapshot",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "minimum": 1,
+                  "type": "integer"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Statistics snapshot id to pin; 410 if retired or unknown",
+              "title": "Snapshot"
+            }
+          },
+          {
             "description": "Inclusive local start date",
             "in": "query",
             "name": "from",
@@ -5404,6 +5783,16 @@
               }
             },
             "description": "Bad Request"
+          },
+          "410": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Gone"
           }
         },
         "summary": "Get",
@@ -5417,6 +5806,25 @@
         "operationId": "rankings_tracks",
         "parameters": [
           {
+            "description": "Statistics snapshot id to pin; 410 if retired or unknown",
+            "in": "query",
+            "name": "snapshot",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "minimum": 1,
+                  "type": "integer"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Statistics snapshot id to pin; 410 if retired or unknown",
+              "title": "Snapshot"
+            }
+          },
+          {
             "description": "Inclusive local start date",
             "in": "query",
             "name": "from",
@@ -5500,6 +5908,16 @@
               }
             },
             "description": "Bad Request"
+          },
+          "410": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Gone"
           }
         },
         "summary": "Get",
@@ -5613,6 +6031,25 @@
         "operationId": "summary",
         "parameters": [
           {
+            "description": "Statistics snapshot id to pin; 410 if retired or unknown",
+            "in": "query",
+            "name": "snapshot",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "minimum": 1,
+                  "type": "integer"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Statistics snapshot id to pin; 410 if retired or unknown",
+              "title": "Snapshot"
+            }
+          },
+          {
             "description": "Inclusive local start date",
             "in": "query",
             "name": "from",
@@ -5668,6 +6105,16 @@
               }
             },
             "description": "Bad Request"
+          },
+          "410": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Gone"
           }
         },
         "summary": "Summary",

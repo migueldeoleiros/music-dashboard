@@ -42,6 +42,11 @@ class DateRange(ContractModel):
     tz: str = Field(description="Canonical supported IANA timezone")
 
 
+class SnapshotInfo(ContractModel):
+    id: int = Field(ge=1)
+    built_at: datetime
+
+
 class AggregateResponse(ContractModel):
     range: DateRange
     coverage: DimensionCoverage
@@ -50,6 +55,9 @@ class AggregateResponse(ContractModel):
         ge=0, description="Combined ingestion/enrichment invalidation generation"
     )
     fixture: bool = Field(description="True only for clearly marked synthetic stub responses")
+    snapshot: SnapshotInfo | None = Field(
+        default=None, description="Snapshot that served this response; null on the legacy path"
+    )
 
 
 class RankedEntity(ContractModel):
@@ -150,6 +158,7 @@ class HealthResponse(ContractModel):
 
 
 class ErrorResponse(ContractModel):
-    code: Literal["invalid_request", "unavailable"]
+    code: Literal["invalid_request", "unavailable", "snapshot_expired"]
     message: str
     details: list[str]
+    current_snapshot_id: int | None = None

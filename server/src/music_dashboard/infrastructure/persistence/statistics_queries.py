@@ -704,6 +704,22 @@ class SQLStatisticsQueries:
         self.engine = engine
         self.cache = cache if cache is not None else ResponseCache()
 
+    def _common(self, c: Connection) -> str:
+        """Statement prefix defining `selected` and the *_values CTEs (overridable)."""
+        return _common(c)
+
+    def _history(self, c: Connection) -> str:
+        """Relation holding all listens (evolution extent)."""
+        return "listens"
+
+    def _ranking_extra(self, c: Connection, kind: str, dimension: str) -> tuple[str | None, str]:
+        """(value source override, extra CTEs) for rankings; shared by the snapshot reader."""
+        if kind == "rankings" and dimension == "genres":
+            return "genre_ranking_values", ""
+        if kind == "rankings" and dimension in RANKING_RECOVERY:
+            return RANKING_RECOVERY[dimension]
+        return None, ""
+
     @contextmanager
     def _connection(self) -> Iterator[Connection]:
         try:
@@ -713,8 +729,7 @@ class SQLStatisticsQueries:
             # Never surface SQL, connection URLs or driver diagnostics publicly.
             raise StatisticsUnavailable("Statistics database unavailable") from None
 
-    @staticmethod
-    def _snapshot(c: Connection, *, statement_timeout_ms: int = 5_000) -> dict[str, Any]:
+    def _snapshot(self, c: Connection, *, statement_timeout_ms: int = 5_000) -> dict[str, Any]:
         c.execute(text("SET TRANSACTION READ ONLY"))
         c.execute(
             text("SELECT set_config('statement_timeout', :timeout, true)"),
@@ -760,7 +775,7 @@ class SQLStatisticsQueries:
         cached = self.cache.get(key)
         if cached is not None:
             return cached
-        counts = c.execute(text(_common(c) + COVERAGE), params).mappings().one()
+        counts = c.execute(text(self._common(c) + COVERAGE), params).mappings().one()
         total = counts["total"]
         result = {
             d: Coverage(
@@ -771,7 +786,9 @@ class SQLStatisticsQueries:
         self.cache.put(key, result)
         return result
 
-    def query(self, family: str, filters: StatisticsFilter) -> dict[str, Any]:
+    def query(
+        self, family: str, filters: StatisticsFilter, snapshot: int | None = None
+    ) -> dict[str, Any]:
         if family not in SUPPORTED_FAMILIES:
             raise InvalidStatisticsRequest("Unsupported chart family")
         params = self._params(filters)
@@ -782,7 +799,7 @@ class SQLStatisticsQueries:
         with self._connection() as c:
             # Cold charts compete for database CPU. Give their aggregate statements more
             # headroom without changing the role default or the separate health path.
-            snapshot = self._snapshot(c, statement_timeout_ms=15_000)
+            snap = self._snapshot(c, statement_timeout_ms=15_000)
             # JIT compile time (>1-2 s on the large chart statements) dominates their runtime
             # and grows with every identity/map CTE, so it is disabled for ALL chart families
             # (transaction-local; results are unaffected).
@@ -799,7 +816,7 @@ class SQLStatisticsQueries:
                 None if family.startswith(SHARE_FAMILIES) or family == "summary" else filters.limit,
                 filters.country_code,
                 minutes,
-                snapshot["generation"],
+                snap["generation"],
             )
             cached = self.cache.get(key)
             if cached is not None:
@@ -810,15 +827,17 @@ class SQLStatisticsQueries:
                     "to_date": filters.to_date,
                     "tz": params["tz"],
                 },
-                "coverage": self._coverage(c, params, snapshot["generation"]),
-                "generation": snapshot["generation"],
-                "last_updated": snapshot["last_updated"],
+                "coverage": self._coverage(c, params, snap["generation"]),
+                "generation": snap["generation"],
+                "last_updated": snap["last_updated"],
                 "fixture": False,
             }
             if family == "summary":
                 # Totals come from `selected` (one row per listen) so credit joins cannot inflate
                 # plays/minutes; identities reuse the ranking keys, uncapped.
-                result.update(dict(c.execute(text(_common(c) + SUMMARY), params).mappings().one()))
+                result.update(
+                    dict(c.execute(text(self._common(c) + SUMMARY), params).mappings().one())
+                )
             elif family == "heatmap":
                 # Sparse daily cells keep all-time valid; missing dates mean zero.
                 result.update(
@@ -827,7 +846,7 @@ class SQLStatisticsQueries:
                         dict(r)
                         for r in c.execute(
                             text(
-                                _common(c)
+                                self._common(c)
                                 + "SELECT day, round(sum(w))::bigint AS listens FROM selected "
                                 "GROUP BY day ORDER BY day"
                             ),
@@ -851,7 +870,7 @@ class SQLStatisticsQueries:
                         "share": self._share(r["listens"], included),
                         "image_url": validate_image_url(r["image_url"]),
                     }
-                    for r in c.execute(text(_common(c) + COUNTRY_ARTISTS), params).mappings()
+                    for r in c.execute(text(self._common(c) + COUNTRY_ARTISTS), params).mappings()
                 ]
                 self._apply_artwork(c, result["items"], "artist", params)
             elif family == "countries":
@@ -864,7 +883,7 @@ class SQLStatisticsQueries:
                     }
                     for r in c.execute(
                         text(
-                            _common(c)
+                            self._common(c)
                             + """
                       SELECT code, sum(weight)::float8 AS listens FROM country_values
                       GROUP BY code ORDER BY listens DESC, code
@@ -878,14 +897,8 @@ class SQLStatisticsQueries:
                 result["dimension"] = dimension
                 included = self._included(c, params, dimension, result["coverage"])
                 # Genre rankings alone use appearance counting; see genre_ranking_values.
-                source = (
-                    "genre_ranking_values" if kind == "rankings" and dimension == "genres" else None
-                )
-                common = _common(c)
-                if kind == "rankings" and dimension in RANKING_RECOVERY:
-                    # Label recovery (and unnamed-album filtering) for rankings only.
-                    source, extra = RANKING_RECOVERY[dimension]
-                    common = _common(c) + extra
+                source, extra = self._ranking_extra(c, kind, dimension)
+                common = self._common(c) + extra
                 if source and dimension == "genres":
                     # Shares use total appearances (sum to 1); coverage unchanged.
                     included = c.execute(
@@ -905,7 +918,7 @@ class SQLStatisticsQueries:
                         }
                         for r in c.execute(
                             text(
-                                _common(c)
+                                self._common(c)
                                 + ", totals AS ("
                                 + totals_sql(dimension)
                                 + ")"
@@ -999,9 +1012,8 @@ class SQLStatisticsQueries:
         for item in items:
             item["action"] = actions[item["key"]].model_dump()
 
-    @staticmethod
     def _included(
-        c: Connection, params: dict[str, Any], dimension: str, coverage: dict[str, Any]
+        self, c: Connection, params: dict[str, Any], dimension: str, coverage: dict[str, Any]
     ) -> float:
         """Share denominator: included listens, or in minutes mode their total minutes."""
         if not params["minutes"]:
@@ -1010,7 +1022,8 @@ class SQLStatisticsQueries:
         where = f" WHERE id IN (SELECT id FROM {table})" if table else ""
         return float(
             c.execute(
-                text(_common(c) + f"SELECT coalesce(sum(w),0)::float8 FROM selected{where}"), params
+                text(self._common(c) + f"SELECT coalesce(sum(w),0)::float8 FROM selected{where}"),
+                params,
             ).scalar_one()
         )
 
@@ -1018,14 +1031,13 @@ class SQLStatisticsQueries:
     def _share(value: float, included: float) -> float:
         return min(1.0, max(0.0, value / included)) if included else 0.0
 
-    @staticmethod
-    def _evolution(c: Connection, dimension: str, params: dict[str, Any]) -> dict[str, Any]:
+    def _evolution(self, c: Connection, dimension: str, params: dict[str, Any]) -> dict[str, Any]:
         # Extreme calendar bounds express all-time: trim only those empty edges to
         # history. Ordinary custom ranges retain every requested zero-filled bucket.
         extent = (
             c.execute(
                 text(
-                    _common(c)
+                    self._common(c)
                     + """
           , extent AS (
             SELECT CASE WHEN count(*)>0 THEN CASE
@@ -1036,7 +1048,9 @@ class SQLStatisticsQueries:
                      WHEN CAST(:to_date AS date)=date '9999-12-31'
                      THEN (max(listened_at) AT TIME ZONE :tz)::date
                      ELSE CAST(:to_date AS date) END END AS hi
-            FROM listens
+            FROM """
+                    + self._history(c)
+                    + """
           )
           SELECT lo, hi, CASE WHEN hi-lo<90 THEN 'day'
                  WHEN hi-lo<730 THEN 'week' ELSE 'month' END AS unit,
@@ -1082,7 +1096,7 @@ class SQLStatisticsQueries:
             raise InvalidStatisticsRequest("Range exceeds the evolution value budget")
         rows = c.execute(
             text(
-                _common(c)
+                self._common(c)
                 + ", totals AS ("
                 + totals_sql(dimension)
                 + """),

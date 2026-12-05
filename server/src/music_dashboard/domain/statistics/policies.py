@@ -65,3 +65,15 @@ def validate_filters(from_date: date, to_date: date, limit: int) -> None:
         raise InvalidStatisticsRequest("from must be on or before to")
     if not 1 <= limit <= 100:
         raise InvalidStatisticsRequest("limit must be between 1 and 100")
+
+
+class SnapshotExpired(RuntimeError):
+    """A pinned statistics snapshot is retired or unknown; `current_id` is the one to use."""
+
+    def __init__(self, current_id: int | None) -> None:
+        super().__init__("Statistics snapshot expired")
+        self.current_id = current_id
+
+
+class NoSnapshotPublished(RuntimeError):
+    """The snapshot reader has nothing to serve; callers use the legacy reader."""

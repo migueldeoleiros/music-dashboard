@@ -17,6 +17,8 @@ class Settings(BaseSettings):
     trusted_proxy_peers: str = ""
     # Song/album merge routes answer from contracts/fixtures (frontend integration only).
     item_merge_fixtures: bool = False
+    # Serve statistics from published stats_* snapshots (legacy reader when off / none published).
+    stats_snapshots: bool = False
 
 
 settings = Settings()

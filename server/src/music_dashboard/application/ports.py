@@ -8,7 +8,9 @@ from music_dashboard.domain.statistics.models import StatisticsFilter
 class StatisticsQueryPort(Protocol):
     """SQL aggregates only; never hydrate complete listen history."""
 
-    def query(self, family: str, filters: StatisticsFilter) -> dict[str, Any]: ...
+    def query(
+        self, family: str, filters: StatisticsFilter, snapshot: int | None = None
+    ) -> dict[str, Any]: ...
     def health(self) -> dict[str, Any]: ...
 
 

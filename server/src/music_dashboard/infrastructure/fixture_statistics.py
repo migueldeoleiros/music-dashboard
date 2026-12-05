@@ -17,7 +17,9 @@ def empty_coverage() -> dict[str, dict[str, int]]:
 
 
 class FixtureStatisticsQueries:
-    def query(self, family: str, filters: StatisticsFilter) -> dict[str, Any]:
+    def query(
+        self, family: str, filters: StatisticsFilter, snapshot: int | None = None
+    ) -> dict[str, Any]:
         if (
             filters.from_date.isoformat() == "2026-01-05"
             and filters.to_date.isoformat() == "2026-01-05"
