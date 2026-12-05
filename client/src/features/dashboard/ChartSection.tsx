@@ -1,6 +1,7 @@
 import { useEffect, type ReactNode } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { ApiError, fetchChart, type ChartData, type ChartPath } from '../../api/client'
+import { useExpireOn410, useSnapshot } from './snapshot'
 import { Panel } from '../../components/ui/Panel'
 import { ChartSkeleton } from './ChartSkeleton'
 import type { Filters } from './filters'
@@ -9,7 +10,12 @@ export function EmptyState() { return <div className="empty-state"><span aria-hi
 
 // Shared by sections and by the period bar (coverage indicator reuses a section's cache entry).
 export function useChartQuery(path: ChartPath, filters: Filters, enabled = true) {
-  return useQuery({ queryKey: [path, filters], queryFn: ({ signal }) => fetchChart(path, filters, signal), enabled: enabled && !!filters.from && !!filters.to, retry: false })
+  const { ready, snapshot } = useSnapshot()
+  const pin = snapshot?.id
+  // The pin is part of the key: a new snapshot never reuses data of another one.
+  const query = useQuery({ queryKey: [path, filters, pin ?? null], queryFn: ({ signal }) => fetchChart(path, filters, signal, pin), enabled: enabled && ready && !!filters.from && !!filters.to, retry: false })
+  useExpireOn410(query.error)
+  return query
 }
 
 export type ChartSectionProps = {

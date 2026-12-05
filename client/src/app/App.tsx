@@ -6,6 +6,7 @@ import { CountryArtistsPanel } from '../features/origin-map/CountryArtistsPanel'
 import { CountryRankingPanel } from '../features/origin-map/CountryRankingPanel'
 import { FloatingNav } from '../components/ui/FloatingNav'
 import { SyncStatus } from '../components/ui/SyncStatus'
+import { SnapshotFreshness, SnapshotProvider } from '../features/dashboard/snapshot'
 import { SummaryStats } from '../features/dashboard/SummaryStats'
 import { MetricToggle } from '../features/dashboard/MetricToggle'
 import { useMetric } from './metric'
@@ -90,7 +91,7 @@ function Dashboard() {
   const sharedCounted = { filters: counted(filters), onTimezoneRejected: fallbackTimezone }
   // Own filters object: rolling 365 days ending today in the visitor tz; the period never reaches it.
   const heatmap = { filters: counted(rollingYearRange(filters.tz)), onTimezoneRejected: fallbackTimezone }
-  return <main className="app">
+  return <SnapshotProvider bypass={!!error}><main className="app">
     <ChartPanel path="/api/heatmap" label="Daily listening" variant="heatmap" {...heatmap} />
     <Controls filters={filters} period={period} onChange={apply}><MetricToggle /></Controls>
     {timezoneNotice && <p className="notice" role="status">{timezoneNotice}</p>}
@@ -110,6 +111,7 @@ function Dashboard() {
     <footer className="app-footer">
       <p className="footer-credit">By <a href="https://github.com/migueldeoleiros/music-dashboard" target="_blank" rel="noreferrer">migueldeoleiros</a> with &lt;3</p>
       <SyncStatus />
+      <SnapshotFreshness />
     </footer>
-  </main>
+  </main></SnapshotProvider>
 }

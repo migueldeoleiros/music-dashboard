@@ -659,6 +659,8 @@ export interface components {
              */
             partial_credit_note: string;
             range: components["schemas"]["DateRange"];
+            /** @description Snapshot that served this response; null on the legacy path */
+            snapshot?: components["schemas"]["SnapshotInfo"] | null;
         };
         /** CountryValue */
         CountryValue: {
@@ -727,7 +729,9 @@ export interface components {
              * Code
              * @enum {string}
              */
-            code: "invalid_request" | "unavailable";
+            code: "invalid_request" | "unavailable" | "snapshot_expired";
+            /** Current Snapshot Id */
+            current_snapshot_id?: number | null;
             /** Details */
             details: string[];
             /** Message */
@@ -766,6 +770,8 @@ export interface components {
             range: components["schemas"]["DateRange"];
             /** Series */
             series: components["schemas"]["EvolutionSeries"][];
+            /** @description Snapshot that served this response; null on the legacy path */
+            snapshot?: components["schemas"]["SnapshotInfo"] | null;
         };
         /** EvolutionSeries */
         EvolutionSeries: {
@@ -838,6 +844,8 @@ export interface components {
              */
             last_updated: string | null;
             range: components["schemas"]["DateRange"];
+            /** @description Snapshot that served this response; null on the legacy path */
+            snapshot?: components["schemas"]["SnapshotInfo"] | null;
             /**
              * Week Starts On
              * @default monday
@@ -1374,6 +1382,8 @@ export interface components {
             range: components["schemas"]["DateRange"];
             /** Slices */
             slices: components["schemas"]["PieSlice"][];
+            /** @description Snapshot that served this response; null on the legacy path */
+            snapshot?: components["schemas"]["SnapshotInfo"] | null;
         };
         /** PieSlice */
         PieSlice: {
@@ -1458,6 +1468,8 @@ export interface components {
              */
             last_updated: string | null;
             range: components["schemas"]["DateRange"];
+            /** @description Snapshot that served this response; null on the legacy path */
+            snapshot?: components["schemas"]["SnapshotInfo"] | null;
         };
         /** RefreshError */
         RefreshError: {
@@ -1518,6 +1530,16 @@ export interface components {
             /** Separation Id */
             separation_id: number;
         };
+        /** SnapshotInfo */
+        SnapshotInfo: {
+            /**
+             * Built At
+             * Format: date-time
+             */
+            built_at: string;
+            /** Id */
+            id: number;
+        };
         /** SummaryResponse */
         SummaryResponse: {
             /**
@@ -1549,6 +1571,8 @@ export interface components {
             /** Plays */
             plays: number;
             range: components["schemas"]["DateRange"];
+            /** @description Snapshot that served this response; null on the legacy path */
+            snapshot?: components["schemas"]["SnapshotInfo"] | null;
             /**
              * Tracks
              * @description Distinct tracks
@@ -1875,6 +1899,8 @@ export interface operations {
     countries: {
         parameters: {
             query: {
+                /** @description Statistics snapshot id to pin; 410 if retired or unknown */
+                snapshot?: number | null;
                 /** @description Inclusive local start date */
                 from: string;
                 /** @description Inclusive local end date */
@@ -1909,11 +1935,22 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorResponse"];
                 };
             };
+            /** @description Gone */
+            410: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
         };
     };
     countries_artists: {
         parameters: {
             query: {
+                /** @description Statistics snapshot id to pin; 410 if retired or unknown */
+                snapshot?: number | null;
                 /** @description Inclusive local start date */
                 from: string;
                 /** @description Inclusive local end date */
@@ -1944,6 +1981,15 @@ export interface operations {
             };
             /** @description Bad Request */
             400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Gone */
+            410: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -2021,6 +2067,8 @@ export interface operations {
     evolution_artists: {
         parameters: {
             query: {
+                /** @description Statistics snapshot id to pin; 410 if retired or unknown */
+                snapshot?: number | null;
                 /** @description Inclusive local start date */
                 from: string;
                 /** @description Inclusive local end date */
@@ -2055,11 +2103,22 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorResponse"];
                 };
             };
+            /** @description Gone */
+            410: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
         };
     };
     evolution_genres: {
         parameters: {
             query: {
+                /** @description Statistics snapshot id to pin; 410 if retired or unknown */
+                snapshot?: number | null;
                 /** @description Inclusive local start date */
                 from: string;
                 /** @description Inclusive local end date */
@@ -2087,6 +2146,15 @@ export interface operations {
             };
             /** @description Bad Request */
             400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Gone */
+            410: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -2119,6 +2187,8 @@ export interface operations {
     heatmap: {
         parameters: {
             query: {
+                /** @description Statistics snapshot id to pin; 410 if retired or unknown */
+                snapshot?: number | null;
                 /** @description Inclusive local start date */
                 from: string;
                 /** @description Inclusive local end date */
@@ -2146,6 +2216,15 @@ export interface operations {
             };
             /** @description Bad Request */
             400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Gone */
+            410: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -2838,6 +2917,8 @@ export interface operations {
     pies_artists: {
         parameters: {
             query: {
+                /** @description Statistics snapshot id to pin; 410 if retired or unknown */
+                snapshot?: number | null;
                 /** @description Inclusive local start date */
                 from: string;
                 /** @description Inclusive local end date */
@@ -2865,6 +2946,15 @@ export interface operations {
             };
             /** @description Bad Request */
             400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Gone */
+            410: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -2877,6 +2967,8 @@ export interface operations {
     pies_genres: {
         parameters: {
             query: {
+                /** @description Statistics snapshot id to pin; 410 if retired or unknown */
+                snapshot?: number | null;
                 /** @description Inclusive local start date */
                 from: string;
                 /** @description Inclusive local end date */
@@ -2911,11 +3003,22 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorResponse"];
                 };
             };
+            /** @description Gone */
+            410: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
         };
     };
     rankings_albums: {
         parameters: {
             query: {
+                /** @description Statistics snapshot id to pin; 410 if retired or unknown */
+                snapshot?: number | null;
                 /** @description Inclusive local start date */
                 from: string;
                 /** @description Inclusive local end date */
@@ -2943,6 +3046,15 @@ export interface operations {
             };
             /** @description Bad Request */
             400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Gone */
+            410: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -2955,6 +3067,8 @@ export interface operations {
     rankings_artists: {
         parameters: {
             query: {
+                /** @description Statistics snapshot id to pin; 410 if retired or unknown */
+                snapshot?: number | null;
                 /** @description Inclusive local start date */
                 from: string;
                 /** @description Inclusive local end date */
@@ -2982,6 +3096,15 @@ export interface operations {
             };
             /** @description Bad Request */
             400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Gone */
+            410: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -2994,6 +3117,8 @@ export interface operations {
     rankings_genres: {
         parameters: {
             query: {
+                /** @description Statistics snapshot id to pin; 410 if retired or unknown */
+                snapshot?: number | null;
                 /** @description Inclusive local start date */
                 from: string;
                 /** @description Inclusive local end date */
@@ -3028,11 +3153,22 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorResponse"];
                 };
             };
+            /** @description Gone */
+            410: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
         };
     };
     rankings_tracks: {
         parameters: {
             query: {
+                /** @description Statistics snapshot id to pin; 410 if retired or unknown */
+                snapshot?: number | null;
                 /** @description Inclusive local start date */
                 from: string;
                 /** @description Inclusive local end date */
@@ -3060,6 +3196,15 @@ export interface operations {
             };
             /** @description Bad Request */
             400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Gone */
+            410: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -3166,6 +3311,8 @@ export interface operations {
     summary: {
         parameters: {
             query: {
+                /** @description Statistics snapshot id to pin; 410 if retired or unknown */
+                snapshot?: number | null;
                 /** @description Inclusive local start date */
                 from: string;
                 /** @description Inclusive local end date */
@@ -3190,6 +3337,15 @@ export interface operations {
             };
             /** @description Bad Request */
             400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Gone */
+            410: {
                 headers: {
                     [name: string]: unknown;
                 };
