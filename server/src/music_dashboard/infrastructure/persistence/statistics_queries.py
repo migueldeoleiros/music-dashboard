@@ -208,22 +208,20 @@ _P2 = """), unique_credits AS (
 _GRP1 = """), ident_groups AS MATERIALIZED (
  -- The (small) effective artist map: member key -> canonical key. Empty = legacy behavior.
  SELECT member_key, canonical_key FROM entity_effective_map WHERE entity_type='artist'
-), listen_aref AS MATERIALIZED (
- -- Grouped artist reference per selected listen (contract 12.5.1). Coordinate B = primary
- -- credit through ITS identity (mbid, else name:fold); coordinate A = raw artist string, only
- -- when the listen has no usable primary identity. Anything else stays the legacy ('f', fold).
- -- Only grouped listens produce rows.
- SELECT l.id, coalesce(mb.canonical_key, ma.canonical_key) AS g
+), listen_primary AS MATERIALIZED (
+ -- Join selected listens to their primary credit once. Without this boundary PostgreSQL
+ -- can put the normalized-name scan inside the per-listen primary credit lookup.
+ SELECT l.id, l.artist_name, p0.artist_name AS primary_name, p0.artist_mbid
  FROM selected l
  LEFT JOIN listen_artists p0 ON p0.listen_id=l.id AND p0.position=0
- LEFT JOIN normalized pn ON pn.name=p0.artist_name
+), listen_aref AS MATERIALIZED (
+ -- A usable primary identity takes precedence even if it is ungrouped (contract 12.5.1).
+ SELECT l.id, m.canonical_key AS g
+ FROM listen_primary l
+ LEFT JOIN normalized pn ON pn.name=l.primary_name
  LEFT JOIN normalized an ON an.name=l.artist_name
- LEFT JOIN ident_groups mb ON mb.member_key=coalesce(CAST(p0.artist_mbid AS text),
-      CASE WHEN pn.folded<>'' THEN 'name:' || pn.folded END)
- LEFT JOIN ident_groups ma ON an.folded<>'' AND ma.member_key='name:' || an.folded
-      AND NOT (p0.artist_mbid IS NOT NULL OR coalesce(pn.folded,'')<>'')
- WHERE EXISTS (SELECT 1 FROM ident_groups)
-   AND coalesce(mb.canonical_key, ma.canonical_key) IS NOT NULL
+ JOIN ident_groups m ON m.member_key=coalesce(l.artist_mbid::text,
+      'name:' || nullif(pn.folded,''), 'name:' || nullif(an.folded,''))
 ), gv_raw AS MATERIALIZED (
  -- Scoped second tier (12.5.2): id votes of grouped listens over ALL history, aggregated by
  -- raw tuple first (names are folded once, never per listen). Skipped unless the window has a
