@@ -193,6 +193,34 @@ class SnapshotStatisticsQueries(SQLStatisticsQueries):
             return source, body.replace("@G@", self._gen(c))
         return None, ""
 
+    # Minutes share denominator. Membership comes straight from the fact table: the legacy
+    # `id IN (SELECT id FROM <dimension>_values)` re-joins the materialized `selected` CTE, and
+    # the planner (which sees ~100 rows for its function-wrapped date filters) picks a nested
+    # loop that rescans it per row. That is quadratic and timed out on all-time ranges.
+    _INCLUDED_FACT = {
+        "artists": "stats_artist",
+        "genres": "stats_genre",
+        "countries": "stats_country",
+    }
+
+    def _included(
+        self, c: Connection, params: dict[str, Any], dimension: str, coverage: dict[str, Any]
+    ) -> float:
+        if not params["minutes"]:
+            return float(coverage[dimension]["included_listens"])
+        fact = self._INCLUDED_FACT.get(dimension)
+        where = (
+            f" WHERE id IN (SELECT id FROM {fact} WHERE generation_id={self._gen(c)})"
+            if fact
+            else ""
+        )
+        return float(
+            c.execute(
+                text(self._common(c) + f"SELECT coalesce(sum(w),0)::float8 FROM selected{where}"),
+                params,
+            ).scalar_one()
+        )
+
     def health(self) -> dict[str, Any]:
         """All-time coverage from the current snapshot; freshness and lag stay live so the
         status still reflects ingestion, not the age of the snapshot."""
