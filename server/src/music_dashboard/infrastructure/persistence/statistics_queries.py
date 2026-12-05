@@ -714,9 +714,12 @@ class SQLStatisticsQueries:
             raise StatisticsUnavailable("Statistics database unavailable") from None
 
     @staticmethod
-    def _snapshot(c: Connection) -> dict[str, Any]:
+    def _snapshot(c: Connection, *, statement_timeout_ms: int = 5_000) -> dict[str, Any]:
         c.execute(text("SET TRANSACTION READ ONLY"))
-        c.execute(text("SELECT set_config('statement_timeout', '5000', true)"))
+        c.execute(
+            text("SELECT set_config('statement_timeout', :timeout, true)"),
+            {"timeout": str(statement_timeout_ms)},
+        )
         row = (
             c.execute(
                 text("""
@@ -777,7 +780,9 @@ class SQLStatisticsQueries:
         ) or family == "summary"
         params["minutes"] = minutes
         with self._connection() as c:
-            snapshot = self._snapshot(c)
+            # Cold charts compete for database CPU. Give their aggregate statements more
+            # headroom without changing the role default or the separate health path.
+            snapshot = self._snapshot(c, statement_timeout_ms=15_000)
             # JIT compile time (>1-2 s on the large chart statements) dominates their runtime
             # and grows with every identity/map CTE, so it is disabled for ALL chart families
             # (transaction-local; results are unaffected).

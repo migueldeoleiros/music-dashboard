@@ -8,7 +8,10 @@ and fixture seeding. PostgreSQL is derived from ListenBrainz but backups still c
 private raw payloads and must be protected. Only worker sees the upstream token.
 
 Compose uses the same non-root server image for api and worker, bounded CPU/memory, json-file
-rotation (10MB x3), a 5s API DB statement timeout and nginx per-IP API throttling. DB/worker
+rotation (10MB x3), a 5s default API DB statement timeout and nginx per-IP API throttling.
+Dashboard stats use a transaction-local 15s timeout per SQL statement. The HTTP proxy still
+has its own deadline, so this gives slow statements more time without guaranteeing a full chart
+response within 15s. DB/worker
 have no public ports. API database grants are explicit SELECT-only allowlists, not a
 read-only setting alone. Bootstrap administrator credentials remain in db only. Worker is a
 non-superuser database/schema owner for ingestion and migrations. Migration ownership is a

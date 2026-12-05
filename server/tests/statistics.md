@@ -8,7 +8,7 @@ No bootstrap, schema, migration, fixture, contract, shared port or deployment fi
 Set live mode even when querying seeded synthetic database fixtures.
 
 Runtime URL is `settings.database_url`; Compose supplies `music_api`, not writer/admin.
-Queries use read-only repeatable-read snapshots, a local 5s statement timeout, bound
+Queries use read-only repeatable-read snapshots, a local statement timeout (15s for dashboard stats, 5s for health), bound
 parameters, SQL aggregates, and generation-aware response/coverage caches.
 
 **Integration invariant:** ingestion/enrichment counters must only increase, in the
