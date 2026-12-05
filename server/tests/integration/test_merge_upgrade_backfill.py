@@ -139,6 +139,7 @@ def test_0011_downgrade_archives_item_ops_and_override_links(fresh_db, admin_url
 def test_0011_downgrade_fails_closed_when_an_archive_exists(fresh_db, admin_url, existing):
     cfg = alembic_cfg(admin_url)
     command.upgrade(cfg, "head")
+    command.downgrade(cfg, "0011")  # later revisions; a failing downgrade rolls the whole run back
     _seed_item_ops(fresh_db)
     with fresh_db.begin() as c:
         c.execute(text(f"CREATE TABLE {existing} AS SELECT 1 AS keep_me"))

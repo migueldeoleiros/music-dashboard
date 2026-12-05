@@ -23,6 +23,7 @@ from .metadata import (
     RecordingDuration,
 )
 from .reference import Timezone
+from .stats_snapshot import StatsGeneration  # noqa: F401  (registers the snapshot tables)
 from .titles import ReleaseTitleCache, ReleaseTitleLookup
 
 __all__ = [
