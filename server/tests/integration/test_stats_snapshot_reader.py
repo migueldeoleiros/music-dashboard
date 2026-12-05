@@ -106,3 +106,17 @@ def test_api_410_and_snapshot_in_response(env, monkeypatch):
     gone = client.get(f"/api/rankings/artists?{q}&snapshot={g1}")
     assert gone.status_code == 410
     assert gone.json()["current_snapshot_id"] == g2 and gone.json()["code"] == "snapshot_expired"
+
+
+def test_health_from_snapshot_matches_legacy_and_keeps_live_lag(env, monkeypatch):
+    api, rebuild, _ = env
+    monkeypatch.setattr(settings, "stats_snapshots", True)
+    legacy = SQLStatisticsQueries(api)
+    routed = RoutedStatisticsQueries(legacy, SnapshotStatisticsQueries(api))
+    before = routed.health()  # no snapshot yet: legacy path
+    rebuild()
+    after = routed.health()
+    expected = legacy.health()
+    assert after["coverage"] == expected["coverage"]
+    assert after["status"] == expected["status"] == before["status"]
+    assert after["last_updated"] == expected["last_updated"]

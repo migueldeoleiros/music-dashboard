@@ -10,6 +10,7 @@ into stats_label_evidence at build time.
 from __future__ import annotations
 
 from contextvars import ContextVar
+from datetime import date
 from typing import Any
 
 from sqlalchemy import Connection, Engine, text
@@ -193,4 +194,29 @@ class SnapshotStatisticsQueries(SQLStatisticsQueries):
         return None, ""
 
     def health(self) -> dict[str, Any]:
-        raise NotImplementedError("health is served by the legacy reader")
+        """All-time coverage from the current snapshot; freshness and lag stay live so the
+        status still reflects ingestion, not the age of the snapshot."""
+        params = self._params(StatisticsFilter(date.min, date.max, "UTC", 10))
+        with self._connection() as c:
+            s = self._snapshot(c)
+            live = (
+                c.execute(
+                    text(
+                        "SELECT CASE WHEN ingestion_generation > 0 THEN last_updated END AS lu, "
+                        "CASE WHEN ingestion_generation > 0 THEN greatest(0, "
+                        "floor(extract(epoch FROM (now()-last_updated))))::bigint END AS lag "
+                        "FROM data_generation WHERE id=1"
+                    )
+                )
+                .mappings()
+                .first()
+            )
+            lag = live["lag"] if live else None
+            return {
+                "status": "ok" if lag is not None and lag <= 86400 else "degraded",
+                "mode": "live",
+                "last_updated": live["lu"] if live else None,
+                "sync_lag_seconds": lag,
+                "generation": s["generation"],
+                "coverage": self._coverage(c, params, s["generation"]),
+            }

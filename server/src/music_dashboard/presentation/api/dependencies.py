@@ -39,6 +39,11 @@ class RoutedStatisticsQueries:
         return self.legacy.query(family, filters)
 
     def health(self) -> dict[str, Any]:
+        if settings.stats_snapshots:
+            try:
+                return self.snapshots.health()
+            except NoSnapshotPublished:
+                pass
         return self.legacy.health()
 
 
