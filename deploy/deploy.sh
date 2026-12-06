@@ -1,11 +1,11 @@
 #!/usr/bin/env bash
 # Deploy origin/main to the NAS stack (Portainer endpoint 1, stack "music-dashboard").
-# Usage: deploy/deploy.sh [--dry-run] [--ref SHA] [--rollback] [--compose-base FILE]
-#                         [--allow-stack-drift] [-h]
+# Usage: deploy/deploy.sh [--dry-run] [--ref SHA] [--rollback] [--compose-base FILE] [-h]
 # Full description, prerequisites and invocation: docs/deploying.md.
 #
 # Secrets are never read from the repo or passed as arguments. Run through agent-secrets:
-#   NAS_SUDO (sudo password on the NAS), PORTAINER_USER, PORTAINER_PASSWORD.
+#   NAS_SUDO (sudo password on the NAS), PORTAINER_USER, PORTAINER_PASSWORD (also for --dry-run:
+#   the base compose is the stack file stored in Portainer, read through the SSH tunnel).
 set -euo pipefail
 
 SCRIPT_DIR=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
@@ -34,7 +34,7 @@ SERVER_PATHS=(server deploy/Dockerfile.server)
 WEB_PATHS=(client contracts deploy/Dockerfile.client deploy/proxy.conf)
 TUNNEL_PORT=19090 # hard-coded in portainer.py
 
-DRY=0 ROLLBACK=0 REF='' BASE='' ALLOW_DRIFT=0
+DRY=0 ROLLBACK=0 REF='' BASE=''
 TMP='' TUNNEL_PID=''
 
 log() { printf '[deploy] %s\n' "$*"; }
@@ -43,14 +43,17 @@ die() { printf '[deploy] ERROR: %s\n' "$*" >&2; exit 1; }
 usage() {
   cat <<'EOF'
 Usage: deploy/deploy.sh [options]
-  --dry-run             print the plan (target, changed components, migration), change nothing
+  --dry-run             print the plan (target, changed components, migration), change nothing.
+                        Still opens the Portainer tunnel and reads the stored stack file (read-only).
   --ref SHA             deploy this commit instead of origin/main (allows dirty/non-main checkout)
   --rollback            restore the previous compose (tags) recorded by the last deploy
-  --compose-base FILE   use FILE instead of the NAS compose.yaml as the base (compose edits)
-  --allow-stack-drift   continue even if the Portainer stack differs from the NAS compose.yaml
+  --compose-base FILE   use FILE instead of the stack file stored in Portainer as the base
+The base compose is the stack file stored in Portainer (what is live), so manual Portainer edits
+are kept. Differences from the NAS compose.yaml are printed as a warning. A successful deploy
+rewrites the NAS compose.yaml from the new compose.
 Environment: DEPLOY_HOST DEPLOY_NAS_DIR DEPLOY_PROJECT DEPLOY_PORTAINER_HELPER
              DEPLOY_PUBLIC_URL DEPLOY_ORIGIN_IP DEPLOY_SETTLE_TIMEOUT DEPLOY_BUILD_TIMEOUT
-Secrets (agent-secrets exec): NAS_SUDO; PORTAINER_USER and PORTAINER_PASSWORD (not for --dry-run).
+Secrets (agent-secrets exec): NAS_SUDO, PORTAINER_USER and PORTAINER_PASSWORD (all modes).
 EOF
 }
 
@@ -152,11 +155,12 @@ image_rev() {
 read_nas_state() {
   R=$(sq "$DEPLOY_NAS_DIR")
   DB_CONTAINER=$DEPLOY_PROJECT-db-1
-  LIVE_COMPOSE=$TMP/compose.live.yaml
-  nas "cat $R/compose.yaml" >"$LIVE_COMPOSE" || die "cannot read NAS compose.yaml"
+  # LIVE_COMPOSE is the stack file stored in Portainer (fetch_stored must have run).
+  NAS_COMPOSE=$TMP/compose.nas.yaml
+  nas "cat $R/compose.yaml" >"$NAS_COMPOSE" || die "cannot read NAS compose.yaml"
   OLD_SERVER_TAG=$(tag_of "$SERVER_IMAGE" "$LIVE_COMPOSE")
   OLD_WEB_TAG=$(tag_of "$WEB_IMAGE" "$LIVE_COMPOSE")
-  [[ -n $OLD_SERVER_TAG && -n $OLD_WEB_TAG ]] || die "NAS compose.yaml has no $SERVER_IMAGE/$WEB_IMAGE image tags"
+  [[ -n $OLD_SERVER_TAG && -n $OLD_WEB_TAG ]] || die "the Portainer stack file has no $SERVER_IMAGE/$WEB_IMAGE image tags"
   OLD_SERVER_REV=$(image_rev "$SERVER_IMAGE:$OLD_SERVER_TAG")
   OLD_WEB_REV=$(image_rev "$WEB_IMAGE:$OLD_WEB_TAG")
   DB_REV=$(nas "docker exec $(sq "$DB_CONTAINER") psql -U postgres -d music_dashboard -Atc 'select version_num from alembic_version'") ||
@@ -222,6 +226,74 @@ portainer() {
   cp "$DEPLOY_PORTAINER_HELPER" "$d/portainer.py"
   cp "$2" "$d/compose.yaml"
   env -u NAS_SUDO python3 "$d/portainer.py" "$1"
+}
+
+# fetch_stored FILE: read-only. Writes the stack file stored in Portainer to FILE and sets
+# STACK_ID and STACK_STATUS. portainer.py cannot do this (it only compares against a compose.yaml
+# beside it and prints a hash), so this is a small inline client: auth, list stacks, GET
+# /stacks/<id>/file. Credentials come from the environment only and are never printed.
+fetch_stored() {
+  local out
+  out=$(env -u NAS_SUDO python3 - "$1" "$DEPLOY_PROJECT" "$TUNNEL_PORT" <<'PYEOF'
+import json, os, sys
+from urllib.error import HTTPError
+from urllib.request import Request, build_opener, ProxyHandler, HTTPRedirectHandler
+
+dest, name, port = sys.argv[1], sys.argv[2], sys.argv[3]
+base = f'http://127.0.0.1:{port}/api'
+
+
+class NoRedirect(HTTPRedirectHandler):
+    def redirect_request(self, *args, **kwargs):
+        return None
+
+
+http = build_opener(ProxyHandler({}), NoRedirect())
+
+
+def call(path, data=None, token=None):
+    headers = {'Content-Type': 'application/json'}
+    if token:
+        headers['Authorization'] = 'Bearer ' + token
+    body = json.dumps(data).encode() if data is not None else None
+    try:
+        with http.open(Request(base + path, body, headers), timeout=60) as r:
+            return json.load(r)
+    except HTTPError as e:
+        raise SystemExit(f'{path}: HTTP {e.code}') from None
+    except Exception as e:
+        raise SystemExit(f'{path}: {type(e).__name__}') from None
+
+
+token = call('/auth', {'Username': os.environ['PORTAINER_USER'],
+                       'Password': os.environ['PORTAINER_PASSWORD']})['jwt']
+matches = [s for s in call('/stacks', token=token) if s['Name'] == name and s['EndpointId'] == 1]
+if len(matches) != 1:
+    raise SystemExit('expected exactly one endpoint 1 stack named ' + name)
+s = matches[0]
+content = call(f"/stacks/{s['Id']}/file", token=token)['StackFileContent']
+with open(dest, 'w') as f:
+    f.write(content)
+print(s['Id'], s['Status'])
+PYEOF
+  ) || die "cannot read the stored stack file from Portainer"
+  read -r STACK_ID STACK_STATUS <<<"$out"
+  [[ $STACK_ID =~ ^[0-9]+$ && $STACK_STATUS =~ ^[0-9]+$ ]] || die "unexpected stack info from Portainer"
+}
+
+# stack_report: status of the stored stack and drift against the NAS compose.yaml (warnings only).
+stack_report() {
+  log "portainer: stack $STACK_ID status $STACK_STATUS (stored file is the base compose)"
+  if [[ $STACK_STATUS != 1 ]]; then
+    log "warning: stack status is $STACK_STATUS, not 1 (e.g. 4 = half-applied manual update); the PUT is expected to reset it"
+  fi
+  make_template <"$LIVE_COMPOSE" >"$TMP/stored.tpl.yaml"
+  make_template <"$NAS_COMPOSE" >"$TMP/nas.tpl.yaml"
+  if ! diff -q "$TMP/nas.tpl.yaml" "$TMP/stored.tpl.yaml" >/dev/null; then
+    log "warning: stored Portainer stack differs from NAS compose.yaml (image tags ignored)."
+    log "         The stored file is used; a successful deploy rewrites the NAS compose.yaml. NAS -> stored:"
+    diff -u "$TMP/nas.tpl.yaml" "$TMP/stored.tpl.yaml" | sed 1,2d || true
+  fi
 }
 
 # portainer_field OUTPUT KEY
@@ -290,12 +362,13 @@ wait_cron_window() {
   die "refresh window/lock did not clear"
 }
 
-# apply_stack COMPOSE_FILE SAVE_NAME: PUT, replace NAS compose.yaml, wait for the stack to settle.
+# apply_stack COMPOSE_FILE SAVE_NAME: save the stored stack file as SAVE_NAME, PUT, replace NAS compose.yaml, wait for the stack to settle.
 apply_stack() {
   local compose=$1 save=$2 out
   wait_cron_window
-  nas "cd $R; umask 077; cp -p compose.yaml $(sq "$save"); printf '%s\n' $(sq "$save") > .deploy-prev"
-  log "previous NAS compose kept as $save"
+  # Save what was live (the Portainer stored file), not the possibly stale NAS compose.yaml.
+  nas_in "cd $R; umask 077; tmp=\$(mktemp .prev.XXXXXX); trap 'rm -f \"\$tmp\"' EXIT; cat > \"\$tmp\"; mv -f \"\$tmp\" $(sq "$save"); trap - EXIT; printf '%s\n' $(sq "$save") > .deploy-prev" <"$LIVE_COMPOSE"
+  log "previous stored stack file kept as $save"
   log "PUT stack (no docker restart until the stack settles)"
   out=$(portainer update "$compose" 2>&1) || {
     printf '%s\n' "$out" >&2
@@ -432,23 +505,26 @@ main() {
       --ref) REF=${2:?--ref needs a SHA}; shift ;;
       --rollback) ROLLBACK=1 ;;
       --compose-base) BASE=${2:?--compose-base needs a file}; shift ;;
-      --allow-stack-drift) ALLOW_DRIFT=1 ;;
       -h | --help) usage; exit 0 ;;
       *) usage >&2; die "unknown argument: $1" ;;
     esac
     shift
   done
   [[ -n ${NAS_SUDO:-} ]] || die "NAS_SUDO is not set. Run via: agent-secrets exec --env NAS_SUDO=asustor-sudo -- $0 ..."
+  [[ -n ${PORTAINER_USER:-} && -n ${PORTAINER_PASSWORD:-} ]] ||
+    die "PORTAINER_USER/PORTAINER_PASSWORD not set (needed in every mode, see docs/deploying.md)"
   if ((!DRY)); then
-    [[ -n ${PORTAINER_USER:-} && -n ${PORTAINER_PASSWORD:-} ]] ||
-      die "PORTAINER_USER/PORTAINER_PASSWORD not set (see docs/deploying.md)"
     [[ -f $DEPLOY_PORTAINER_HELPER ]] || die "Portainer helper not found: $DEPLOY_PORTAINER_HELPER"
   fi
   [[ -z $BASE || -f $BASE ]] || die "--compose-base file not found: $BASE"
   TMP=$(mktemp -d)
   trap cleanup EXIT
 
+  start_tunnel
+  LIVE_COMPOSE=$TMP/compose.stored.yaml
+  fetch_stored "$LIVE_COMPOSE"
   read_nas_state
+  stack_report
   stack_state >"$TMP/stack-before.txt"
   NEW_SERVER_TAG=$OLD_SERVER_TAG NEW_WEB_TAG=$OLD_WEB_TAG
 
@@ -464,21 +540,6 @@ main() {
 
   snapshot "before-$TARGET7" | unrelated >"$TMP/ids-before.txt"
   log "unrelated containers recorded: $(wc -l <"$TMP/ids-before.txt")"
-  start_tunnel
-  local out
-  out=$(portainer read "$LIVE_COMPOSE" 2>&1 || true)
-  printf '%s\n' "$out"
-  if [[ $(portainer_field "$out" status) != 1 ]]; then
-    if ((ALLOW_DRIFT)); then log "warning: Portainer stack status is not 1 (--allow-stack-drift); the PUT should reset it"; else
-      die "Portainer stack is not at status 1 (pass --allow-stack-drift after checking it)"
-    fi
-  fi
-  if [[ $out != *compose_matches=True* ]]; then
-    if ((ALLOW_DRIFT)); then log "warning: stack differs from the NAS compose.yaml (--allow-stack-drift)"; else
-      die "Portainer stack differs from the NAS compose.yaml; reconcile first or pass --allow-stack-drift"
-    fi
-  fi
-
   if ((ROLLBACK)); then
     apply_stack "$TMP/compose.new.yaml" "compose.rolledback-$(date -u +%Y%m%dT%H%M%SZ).yaml"
   else
@@ -520,7 +581,7 @@ deploy_plan() {
   if [[ $DB_REV != "$HEAD_REV" ]]; then MIGRATE=1; fi
   if [[ $MIGRATE == 1 && $SERVER_CHANGED == 0 ]]; then die "migration pending but server unchanged; inconsistent state"; fi
 
-  local base=${BASE:-$LIVE_COMPOSE}
+  local base=${BASE:-$LIVE_COMPOSE} # default: the stack file stored in Portainer
   make_template <"$base" >"$TMP/compose.template.yaml"
   render "$NEW_SERVER_TAG" "$NEW_WEB_TAG" <"$TMP/compose.template.yaml" >"$TMP/compose.new.yaml"
   grep -q "$SERVER_IMAGE:$NEW_SERVER_TAG" "$TMP/compose.new.yaml" || die "render lost the server image line"
@@ -538,7 +599,7 @@ deploy_plan() {
   log "migration: $([[ $MIGRATE == 1 ]] && echo "PENDING $DB_REV -> $HEAD_REV (backup + alembic before the PUT)" || echo "none (DB at $DB_REV = head)")"
   log "db:        $([[ -n $BASE ]] && echo "see compose diff" || echo "config unchanged (recreated only if its compose config changes)")"
   log "compose sha256: $(sha256sum <"$TMP/compose.new.yaml" | cut -d' ' -f1)"
-  log "compose diff vs NAS compose.yaml:"
+  log "compose diff vs Portainer stored stack file:"
   diff -u "$LIVE_COMPOSE" "$TMP/compose.new.yaml" | sed 1,2d || true
   if [[ $SERVER_CHANGED == 0 && $WEB_CHANGED == 0 && -z $BASE ]]; then
     log "nothing to deploy: both images already match $TARGET7"
