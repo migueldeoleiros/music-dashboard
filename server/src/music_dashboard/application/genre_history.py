@@ -13,6 +13,7 @@ from sqlalchemy import Connection, Engine, text
 
 from music_dashboard.application.artist_history import ArtistHistory, cursor_store
 from music_dashboard.config import settings
+from music_dashboard.domain.statistics.policies import SnapshotExpired
 from music_dashboard.infrastructure.persistence import genre_queries as queries
 from music_dashboard.infrastructure.persistence.artist_queries import ITEM_TYPE
 from music_dashboard.infrastructure.persistence.artwork_resolver import (
@@ -34,6 +35,7 @@ from music_dashboard.presentation.api.schemas.history import (
     GenreTracksPage,
     PublicSong,
 )
+from music_dashboard.presentation.api.schemas.statistics import SnapshotInfo
 
 
 def _key(value: str) -> str:
@@ -48,15 +50,39 @@ def _limit(value: int) -> None:
         raise HTTPException(400, "Invalid page limit")
 
 
+def _resolve_snapshot(c: Connection, pin: int | None) -> int | None:
+    """Current published stats generation when the flag is on (honouring a pin: SnapshotExpired
+    carries the current id), else None = the live path. Chosen once per request."""
+    if not settings.stats_snapshots:
+        return None
+    cur = c.execute(
+        text("SELECT max(id) FROM stats_generation WHERE status='published'")
+    ).scalar_one_or_none()
+    if cur is None:
+        return None
+    if pin is not None and pin != cur:
+        ok = c.execute(
+            text("SELECT 1 FROM stats_generation WHERE id=:i AND status='published'"), {"i": pin}
+        ).scalar_one_or_none()
+        if ok is None:
+            raise SnapshotExpired(int(cur))
+        return pin
+    return int(cur)
+
+
 class GenreHistory:
     def __init__(self, engine: Engine | None = None) -> None:
         self._base = ArtistHistory(engine)  # shared read-only snapshot, fixture and 503 policy
 
     @contextmanager
-    def _snapshot(self) -> Iterator[Any]:
+    def _snapshot(self, pin: int | None = None) -> Iterator[Any]:
         try:
-            with self._base._snapshot() as snap:
-                yield snap
+            with self._base._snapshot() as (c, generation, reference):
+                gid = _resolve_snapshot(c, pin)
+                c.info["genre_snap"] = gid
+                if gid is not None:  # cursors die when the served generation changes
+                    generation = f"{generation}:s{gid}"
+                yield c, generation, reference
         except HTTPException as e:
             if e.status_code == 503:
                 raise HTTPException(503, "Genre data unavailable") from None
@@ -72,20 +98,36 @@ class GenreHistory:
         label = queries.genre_label(c, key)
         if label is None:
             raise HTTPException(404, "Genre not found")
-        return queries.params(key, map_flags(c), tz, minutes), label
+        snap = c.info.get("genre_snap")
+        return queries.params(key, map_flags(c), tz, minutes, snap=snap), label
 
-    def summary(self, genre_key: str, minutes: bool = False) -> GenreSummary:
+    def summary(
+        self, genre_key: str, minutes: bool = False, snapshot: int | None = None
+    ) -> GenreSummary:
         key = _key(genre_key)
-        with self._snapshot() as (c, _, _reference):
+        with self._snapshot(snapshot) as (c, _, _reference):
             p, label = self._params(c, key, minutes=minutes)
-            return GenreSummary(key=key, label=label, total_listens=queries.total(c, p))
+            info = None
+            if p["snap"] is not None:
+                built = c.execute(
+                    text("SELECT built_at FROM stats_generation WHERE id=:i"), {"i": p["snap"]}
+                ).scalar_one()
+                info = SnapshotInfo(id=p["snap"], built_at=built)
+            return GenreSummary(
+                key=key, label=label, total_listens=queries.total(c, p), snapshot=info
+            )
 
     def artists(
-        self, genre_key: str, limit: int = 50, cursor: str | None = None, minutes: bool = False
+        self,
+        genre_key: str,
+        limit: int = 50,
+        cursor: str | None = None,
+        minutes: bool = False,
+        snapshot: int | None = None,
     ) -> GenreArtistsPage:
         key = _key(genre_key)
         _limit(limit)
-        with self._snapshot() as (c, generation, reference):
+        with self._snapshot(snapshot) as (c, generation, reference):
             p, _ = self._params(c, key, minutes=minutes)
             state = ArtistHistory._page_state(
                 cursor, ("genre-artists", key, limit, minutes), generation, reference
@@ -125,11 +167,16 @@ class GenreHistory:
             )
 
     def tracks(
-        self, genre_key: str, limit: int = 50, cursor: str | None = None, minutes: bool = False
+        self,
+        genre_key: str,
+        limit: int = 50,
+        cursor: str | None = None,
+        minutes: bool = False,
+        snapshot: int | None = None,
     ) -> GenreTracksPage:
         key = _key(genre_key)
         _limit(limit)
-        with self._snapshot() as (c, generation, reference):
+        with self._snapshot(snapshot) as (c, generation, reference):
             p, _ = self._params(c, key, minutes=minutes)
             state = ArtistHistory._page_state(
                 cursor, ("genre-tracks", key, limit, minutes), generation, reference
@@ -156,14 +203,19 @@ class GenreHistory:
             )
 
     def heatmap(
-        self, genre_key: str, year: int | None = None, tz: str = "UTC", minutes: bool = False
+        self,
+        genre_key: str,
+        year: int | None = None,
+        tz: str = "UTC",
+        minutes: bool = False,
+        snapshot: int | None = None,
     ) -> GenreHeatmap:
         key = _key(genre_key)
         zones = load_timezones()
         if tz not in zones:
             raise HTTPException(400, "Unsupported IANA timezone")
         tz = zones[tz]
-        with self._snapshot() as (c, _, reference):
+        with self._snapshot(snapshot) as (c, _, reference):
             if year is None:
                 year = reference.astimezone(ZoneInfo(tz)).year
             if not 1 <= year <= 9999:
@@ -179,12 +231,18 @@ class GenreHistory:
                 }
             )
 
-    def recent(self, genre_key: str, limit: int = 50, cursor: str | None = None) -> GenreRecentPage:
+    def recent(
+        self,
+        genre_key: str,
+        limit: int = 50,
+        cursor: str | None = None,
+        snapshot: int | None = None,
+    ) -> GenreRecentPage:
         if settings.fixture_mode or not getattr(settings, "public_event_feeds_enabled", False):
             raise HTTPException(503, "Public event feeds unavailable")
         key = _key(genre_key)
         _limit(limit)
-        with self._snapshot() as (c, generation, reference):
+        with self._snapshot(snapshot) as (c, generation, reference):
             p, _ = self._params(c, key)
             state = ArtistHistory._page_state(
                 cursor, ("genre-recent", key, limit), generation, reference

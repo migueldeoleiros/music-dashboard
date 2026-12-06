@@ -921,6 +921,16 @@
             "title": "Label",
             "type": "string"
           },
+          "snapshot": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/SnapshotInfo"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "total_listens": {
             "minimum": 0.0,
             "title": "Total Listens",
@@ -4363,6 +4373,25 @@
               "title": "Metric",
               "type": "string"
             }
+          },
+          {
+            "description": "Statistics snapshot id to pin; 410 if retired or unknown",
+            "in": "query",
+            "name": "snapshot",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "minimum": 1,
+                  "type": "integer"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Statistics snapshot id to pin; 410 if retired or unknown",
+              "title": "Snapshot"
+            }
           }
         ],
         "responses": {
@@ -4405,6 +4434,16 @@
               }
             },
             "description": "Conflict"
+          },
+          "410": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Gone"
           },
           "503": {
             "content": {
@@ -4480,6 +4519,25 @@
               "title": "Metric",
               "type": "string"
             }
+          },
+          {
+            "description": "Statistics snapshot id to pin; 410 if retired or unknown",
+            "in": "query",
+            "name": "snapshot",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "minimum": 1,
+                  "type": "integer"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Statistics snapshot id to pin; 410 if retired or unknown",
+              "title": "Snapshot"
+            }
           }
         ],
         "responses": {
@@ -4522,6 +4580,16 @@
               }
             },
             "description": "Conflict"
+          },
+          "410": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Gone"
           },
           "503": {
             "content": {
@@ -4597,6 +4665,25 @@
               "title": "Metric",
               "type": "string"
             }
+          },
+          {
+            "description": "Statistics snapshot id to pin; 410 if retired or unknown",
+            "in": "query",
+            "name": "snapshot",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "minimum": 1,
+                  "type": "integer"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Statistics snapshot id to pin; 410 if retired or unknown",
+              "title": "Snapshot"
+            }
           }
         ],
         "responses": {
@@ -4639,6 +4726,16 @@
               }
             },
             "description": "Conflict"
+          },
+          "410": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Gone"
           },
           "503": {
             "content": {
@@ -4714,6 +4811,25 @@
               "title": "Metric",
               "type": "string"
             }
+          },
+          {
+            "description": "Statistics snapshot id to pin; 410 if retired or unknown",
+            "in": "query",
+            "name": "snapshot",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "minimum": 1,
+                  "type": "integer"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Statistics snapshot id to pin; 410 if retired or unknown",
+              "title": "Snapshot"
+            }
           }
         ],
         "responses": {
@@ -4756,6 +4872,16 @@
               }
             },
             "description": "Conflict"
+          },
+          "410": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Gone"
           },
           "503": {
             "content": {
@@ -4815,6 +4941,25 @@
               ],
               "title": "Cursor"
             }
+          },
+          {
+            "description": "Statistics snapshot id to pin; 410 if retired or unknown",
+            "in": "query",
+            "name": "snapshot",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "minimum": 1,
+                  "type": "integer"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Statistics snapshot id to pin; 410 if retired or unknown",
+              "title": "Snapshot"
+            }
           }
         ],
         "responses": {
@@ -4857,6 +5002,16 @@
               }
             },
             "description": "Conflict"
+          },
+          "410": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Gone"
           },
           "503": {
             "content": {

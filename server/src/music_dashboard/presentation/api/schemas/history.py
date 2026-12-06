@@ -6,7 +6,11 @@ from pydantic import Field
 
 from music_dashboard.presentation.api.schemas.merge import GenreRef
 from music_dashboard.presentation.api.schemas.merge_items import ItemAction
-from music_dashboard.presentation.api.schemas.statistics import ContractModel, HeatmapCell
+from music_dashboard.presentation.api.schemas.statistics import (
+    ContractModel,
+    HeatmapCell,
+    SnapshotInfo,
+)
 
 
 class ArtistCredit(ContractModel):
@@ -83,6 +87,8 @@ class GenreSummary(ContractModel):
     label: str
     # Plays counted for this genre (dashboard ranking rule); metric-weighted, all-time.
     total_listens: int = Field(ge=0)
+    # Stats snapshot that served the counts; null on the live path.
+    snapshot: SnapshotInfo | None = None
 
 
 class GenreArtistItem(ContractModel):
