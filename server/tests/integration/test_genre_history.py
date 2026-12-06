@@ -245,3 +245,9 @@ def test_merged_credits_collapse_to_canonical_key_and_keep_parity(world):
     # Jazz: only Bob (a non-meta member) is tagged Rock/Jazz at artist level; the group's
     # direct tags come from its metadata MBID (Ann), so Jazz has no direct-only artist.
     assert all(not a.tagged_only for a in all_pages(g.artists, N["jazz"], limit=5))
+
+
+def test_artist_summary_genre_refs_follow_genres_order(world):
+    artist = ah.ArtistHistory(world[0]._base.engine).summary(N["a2"])
+    assert artist.genres == [r.label for r in artist.genre_refs] == ["Jazz", "Rock"]
+    assert {r.label: r.key for r in artist.genre_refs} == {"Jazz": N["jazz"], "Rock": N["rock"]}

@@ -545,7 +545,7 @@ def test_grouped_artwork_excludes_album_listen_attached_to_an_id(env):
 
 
 BASELINE = "6a0b206"  # last commit before the merge work
-ADDITIVE = {"resolved_from", "artist_key", "action"}  # 4.5 + item-merge additive response fields
+ADDITIVE = {"resolved_from", "artist_key", "action", "genre_refs"}  # 4.5 + item-merge + genre pages
 
 
 def _strip(value):

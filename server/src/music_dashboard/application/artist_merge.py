@@ -35,6 +35,7 @@ from music_dashboard.infrastructure.artwork.urls import validate_image_url
 from music_dashboard.infrastructure.persistence.artwork_resolver import resolve_artwork
 from music_dashboard.infrastructure.persistence.statistics_queries import CASEFOLD, WHITESPACE
 from music_dashboard.presentation.api.schemas.merge import (
+    GenreRef,
     MergeCandidate,
     MergeCandidatesResponse,
     MergeCommitRequest,
@@ -174,6 +175,7 @@ class Ident:
     image_keys: list[str]
     country: str | None = None
     genres: list[str] = field(default_factory=list)
+    genre_refs: list[GenreRef] = field(default_factory=list)
     sample_albums: list[str] = field(default_factory=list)
     image_url: str | None = None
     image_source: str = "none"
@@ -389,7 +391,7 @@ class ArtistMerge:
     def _metadata(self, c: Connection, idents: list[Ident], name_samples: bool) -> None:
         metas = sorted({i.meta_mbid for i in idents if i.meta_mbid})
         countries: dict[str, str] = {}
-        genres: dict[str, list[str]] = defaultdict(list)
+        genres: dict[str, list[GenreRef]] = defaultdict(list)
         if metas:
             for r in c.execute(
                 text(
@@ -401,7 +403,8 @@ class ArtistMerge:
                     countries[r.m] = r.country_code
             for r in c.execute(
                 text(
-                    "SELECT e.entity_mbid::text AS m, g.name FROM entity_genres e "
+                    "SELECT e.entity_mbid::text AS m, g.genre_mbid::text AS gid, g.name "
+                    "FROM entity_genres e "
                     "JOIN genres g ON g.genre_mbid = e.genre_mbid "
                     "WHERE e.entity_type = 'artist' AND e.votes > 0 "
                     "AND e.entity_mbid = ANY(CAST(:m AS uuid[])) "
@@ -410,11 +413,12 @@ class ArtistMerge:
                 {"m": metas},
             ):
                 if len(genres[r.m]) < 3:
-                    genres[r.m].append(r.name)
+                    genres[r.m].append(GenreRef(key=r.gid, label=r.name))
         for ident in idents:
             if ident.meta_mbid:
                 ident.country = countries.get(ident.meta_mbid)
-                ident.genres = genres.get(ident.meta_mbid, [])
+                ident.genre_refs = genres.get(ident.meta_mbid, [])
+                ident.genres = [g.label for g in ident.genre_refs]
             ident.sample_albums = self._sample_albums(c, ident, name_samples)
 
     @staticmethod
@@ -513,6 +517,7 @@ GROUP BY l.release_name ORDER BY count(*) DESC, l.release_name LIMIT 2"""
                         match=hit.match,  # type: ignore[arg-type]
                         country=i.country,
                         genres=i.genres,
+                        genre_refs=i.genre_refs,
                         sample_albums=i.sample_albums,
                         first_year=i.first_year,
                         last_year=i.last_year,
@@ -540,6 +545,7 @@ GROUP BY l.release_name ORDER BY count(*) DESC, l.release_name LIMIT 2"""
             alternate_labels=i.alternate_labels,
             country=i.country,
             genres=i.genres,
+            genre_refs=i.genre_refs,
             sample_albums=i.sample_albums,
             first_year=i.first_year,
             last_year=i.last_year,

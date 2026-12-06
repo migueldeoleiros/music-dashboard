@@ -12,6 +12,16 @@
       "electronic",
       "house"
     ],
+    "genre_refs": [
+      {
+        "key": "faa5b689-e5bb-56ad-9ccf-b8157af4f039",
+        "label": "electronic"
+      },
+      {
+        "key": "d85fe4b7-de79-5509-b3a3-ae300d5b7de9",
+        "label": "house"
+      }
+    ],
     "total_listens": 4326,
     "resolved_from": "name:daft punk"
   }
