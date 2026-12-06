@@ -1,0 +1,204 @@
+"""Genre-scoped SQL. Membership is the dashboard's genre ranking rule, never re-derived.
+
+The membership statements are the very text of statistics_queries (`genre_ranking_values`: first
+nonempty tag level across ALL genres, then distinct (listen, genre), then filter). They run over
+all history under renamed CTEs (`g_*`), and `selected` is then restricted to the counted listens
+so the shared artist/track statements (canonical keys, item stage, label recovery) can follow
+unchanged, exactly like artist_queries scopes them to one artist."""
+
+from __future__ import annotations
+
+import re
+from typing import Any
+
+from sqlalchemy import Connection, text
+
+from music_dashboard.infrastructure.persistence.identity_map import MapFlags
+from music_dashboard.infrastructure.persistence.statistics_queries import (
+    _CRED_L,
+    _CRED_M,
+    _P1,
+    _P2,
+    CASEFOLD,
+    TRACK_RANKING,
+    WHITESPACE,
+    common_text,
+)
+
+# All-time window through the shared bounds CTE (the dashboard sends 0001-01-01 for all time).
+FROM_DATE = "0001-01-01"
+TO_DATE = "9998-01-01"
+
+_CTES = (
+    "bounds|selected|names|normalized|credits|unique_credits|artist_values|candidates|"
+    "genre_votes|winning_votes|genre_values|genre_ranking_values"
+)
+_RENAME = re.compile(rf"\b({_CTES})\b")
+
+
+def _membership(flags: MapFlags) -> str:
+    text_ = (_P1 + (_CRED_M if flags.artist else _CRED_L) + _P2).split("), country_credits AS (")[0]
+    return _RENAME.sub(r"g_\1", text_)
+
+
+def head(flags: MapFlags) -> str:
+    """Membership CTEs + `selected` (counted plays of :genre, with day and metric weight w)."""
+    return (
+        _membership(flags)
+        + """
+), genre_hits AS MATERIALIZED (
+ SELECT DISTINCT id FROM g_genre_ranking_values WHERE key=:genre
+), selected AS MATERIALIZED (
+ SELECT a.* FROM g_selected a JOIN genre_hits h ON h.id=a.id
+)"""
+    )
+
+
+def scoped(flags: MapFlags) -> str:
+    """`head` + the shared identity statements (item stage when song/album rules exist)."""
+    full = common_text(flags)
+    return head(flags) + ", names AS (" + full.split("), names AS (", 1)[1]
+
+
+def params(genre: str, flags: MapFlags, tz: str = "UTC", minutes: bool = False) -> dict[str, Any]:
+    return {
+        "genre": genre,
+        "flags": flags,
+        "members": None,
+        "from_date": FROM_DATE,
+        "to_date": TO_DATE,
+        "casefold": CASEFOLD,
+        "whitespace": WHITESPACE,
+        "tz": tz,
+        "country_codes": [],
+        "minutes": minutes,
+    }
+
+
+def genre_label(c: Connection, genre: str) -> str | None:
+    return c.execute(
+        text("SELECT name FROM genres WHERE genre_mbid=CAST(:g AS uuid)"), {"g": genre}
+    ).scalar_one_or_none()
+
+
+def total(c: Connection, p: dict[str, Any]) -> int:
+    return int(
+        c.execute(
+            text(head(p["flags"]) + " SELECT coalesce(round(sum(w)),0)::bigint FROM selected"), p
+        ).scalar_one()
+    )
+
+
+def tracks(
+    c: Connection, p: dict[str, Any], limit: int, after: tuple[int, str] | None
+) -> list[dict[str, Any]]:
+    rows = c.execute(
+        text(
+            scoped(p["flags"])
+            + TRACK_RANKING
+            + """
+ , totals AS (
+   SELECT key, min(label) AS label, round(sum(weight))::bigint AS listens
+   FROM track_ranking_values GROUP BY key
+ )
+ SELECT key, label, listens FROM totals
+ WHERE CAST(:after_count AS bigint) IS NULL OR listens<CAST(:after_count AS bigint)
+ OR (listens=CAST(:after_count AS bigint) AND key>:after_key)
+ ORDER BY listens DESC,key LIMIT :limit
+ """
+        ),
+        {
+            **p,
+            "after_count": after[0] if after else None,
+            "after_key": after[1] if after else "",
+            "limit": limit + 1,
+        },
+    ).mappings()
+    return [dict(r) for r in rows]
+
+
+# Tier 1: artists credited on counted plays (each credited artist gets the full play, deduplicated
+# per canonical key). Tier 2: artists directly tagged with the genre and not in tier 1. A grouped
+# artist is tagged only through its group metadata MBID (what the artist page shows).
+_ARTISTS_TAIL = """
+, hits AS (
+ SELECT u.id, u.key, min(u.label) AS label, s.w
+ FROM unique_credits u JOIN selected s ON s.id=u.id WHERE u.state<>'missing'
+ GROUP BY u.id, u.key, s.w
+), t1 AS (
+ SELECT key, min(label) AS label, round(sum(w))::bigint AS listens FROM hits GROUP BY key
+), tagged AS (
+ SELECT coalesce(m.canonical_key, e.entity_mbid::text) AS key,
+        coalesce(m.canonical_label, (SELECT min(coalesce(nullif(btrim(a.artist_name, :whitespace),
+          ''), '[Missing artist]')) FROM listen_artists a WHERE a.artist_mbid=e.entity_mbid))
+        AS label, max(e.votes)::bigint AS votes
+ FROM entity_genres e
+ LEFT JOIN entity_effective_map m ON CAST(:mapped AS boolean) AND m.entity_type='artist'
+  AND m.member_key=e.entity_mbid::text
+ WHERE e.entity_type='artist' AND e.genre_mbid=CAST(:genre AS uuid)
+ AND (m.canonical_key IS NULL OR e.entity_mbid=m.meta_mbid)
+ GROUP BY 1, 2
+), t2 AS (
+ SELECT key, label, votes FROM tagged t
+ WHERE label IS NOT NULL AND NOT EXISTS (SELECT 1 FROM t1 WHERE t1.key=t.key)
+), merged AS (
+ SELECT 1 AS tier, key, label, listens, 0::bigint AS votes FROM t1
+ UNION ALL SELECT 2, key, label, 0, votes FROM t2
+)
+SELECT tier, key, label, listens, votes FROM merged
+WHERE CAST(:a_tier AS int) IS NULL OR tier>CAST(:a_tier AS int) OR (tier=CAST(:a_tier AS int) AND (
+  (tier=1 AND (listens<CAST(:a_listens AS bigint) OR (listens=CAST(:a_listens AS bigint) AND key>:a_key)))
+  OR (tier=2 AND (votes<CAST(:a_votes AS bigint) OR (votes=CAST(:a_votes AS bigint)
+      AND (label COLLATE "C">CAST(:a_label AS text)
+      OR (label COLLATE "C"=CAST(:a_label AS text)
+      AND key>:a_key)))))))
+-- tier 1 ties break by key only; tier 2 by label then key
+ORDER BY tier, listens DESC, votes DESC, CASE WHEN tier=2 THEN label END COLLATE "C", key
+"""
+
+
+def artists(
+    c: Connection,
+    p: dict[str, Any],
+    limit: int,
+    after: tuple[int, int, int, str, str] | None,
+) -> list[dict[str, Any]]:
+    """`after` = (tier, listens, votes, label, key) of the last row served."""
+    a = after or (None, 0, 0, "", "")
+    rows = c.execute(
+        text(scoped(p["flags"]) + _ARTISTS_TAIL + " LIMIT :limit"),
+        {
+            **p,
+            "mapped": bool(p["flags"].artist),
+            "a_tier": a[0],
+            "a_listens": a[1],
+            "a_votes": a[2],
+            "a_label": a[3],
+            "a_key": a[4],
+            "limit": limit + 1,
+        },
+    ).mappings()
+    return [dict(r) for r in rows]
+
+
+def heatmap_years(c: Connection, p: dict[str, Any]) -> list[int]:
+    return list(
+        c.execute(
+            text(
+                head(p["flags"]) + " SELECT DISTINCT extract(year FROM day)::int AS y "
+                "FROM selected ORDER BY y"
+            ),
+            p,
+        ).scalars()
+    )
+
+
+def heatmap_cells(c: Connection, p: dict[str, Any], year: int) -> list[dict[str, Any]]:
+    rows = c.execute(
+        text(
+            head(p["flags"]) + " SELECT day, round(sum(w))::bigint AS listens FROM selected "
+            "WHERE extract(year FROM day)=:year GROUP BY day ORDER BY day"
+        ),
+        {**p, "year": year},
+    ).mappings()
+    return [dict(r) for r in rows]
