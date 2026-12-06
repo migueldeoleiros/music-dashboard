@@ -23,6 +23,20 @@
           "house",
           "disco"
         ],
+        "genre_refs": [
+          {
+            "key": "faa5b689-e5bb-56ad-9ccf-b8157af4f039",
+            "label": "electronic"
+          },
+          {
+            "key": "d85fe4b7-de79-5509-b3a3-ae300d5b7de9",
+            "label": "house"
+          },
+          {
+            "key": "04d189b9-fee3-5af3-9984-55e29edcd6bc",
+            "label": "disco"
+          }
+        ],
         "sample_albums": [
           "Discovery",
           "Random Access Memories"
@@ -45,6 +59,7 @@
         "match": "word_prefix",
         "country": null,
         "genres": [],
+        "genre_refs": [],
         "sample_albums": [
           "Alive 2007"
         ],
@@ -64,6 +79,7 @@
         "match": "fuzzy",
         "country": null,
         "genres": [],
+        "genre_refs": [],
         "sample_albums": [],
         "first_year": 2023,
         "last_year": 2023,

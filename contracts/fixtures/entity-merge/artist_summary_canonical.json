@@ -9,6 +9,7 @@
     "label": "Daft Punk",
     "image_url": null,
     "genres": [],
+    "genre_refs": [],
     "total_listens": 4326,
     "resolved_from": null
   }
