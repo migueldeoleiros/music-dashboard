@@ -47,6 +47,7 @@ from music_dashboard.presentation.api.schemas.history import (
     ArtistSummary,
     PublicSong,
 )
+from music_dashboard.presentation.api.schemas.merge import GenreRef
 
 
 class ArtistCursorStore:
@@ -130,7 +131,7 @@ class ArtistHistory:
                 self.engine = create_db_engine(settings.database_url)
             with self.engine.connect().execution_options(isolation_level="REPEATABLE READ") as c:
                 c.execute(text("SET TRANSACTION READ ONLY"))
-                c.execute(text("SELECT set_config('statement_timeout','5000',true)"))
+                c.execute(text("SELECT set_config('statement_timeout','10000',true)"))
                 # JIT adds ~1s compile to these large plans; row counts are small.
                 c.execute(text("SELECT set_config('jit','off',true)"))
                 row = c.execute(
@@ -190,26 +191,28 @@ class ArtistHistory:
                 grouped = canon_lookup(c, [root]).get(root)
                 meta = grouped.meta_mbid if grouped else meta
             p = {**p, "meta": meta}
-            genres = (
+            refs = (
                 []
                 if meta is None
-                else list(
-                    c.execute(
+                else [
+                    GenreRef(key=str(r.genre_mbid), label=r.name)
+                    for r in c.execute(
                         text("""
-                SELECT g.name FROM entity_genres e JOIN genres g USING(genre_mbid)
+                SELECT g.genre_mbid, g.name FROM entity_genres e JOIN genres g USING(genre_mbid)
                 WHERE e.entity_type='artist' AND e.entity_mbid=CAST(:meta AS uuid)
                 ORDER BY e.votes DESC,g.name,g.genre_mbid LIMIT 50
             """),
                         p,
-                    ).scalars()
-                )
+                    )
+                ]
             )
             return ArtistSummary(
                 key=root,
                 resolved_from=resolved_from,
                 label=found["label"],
                 total_listens=found["total"],
-                genres=genres,
+                genres=[r.label for r in refs],
+                genre_refs=refs,
                 image_url=resolve_artwork(c, "artist", [root], p).get(root),
             )
 

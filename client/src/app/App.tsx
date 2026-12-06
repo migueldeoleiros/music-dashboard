@@ -12,6 +12,7 @@ import { SummaryStats } from '../features/dashboard/SummaryStats'
 import { MetricToggle } from '../features/dashboard/MetricToggle'
 import { useMetric } from './metric'
 import { ArtistPage } from '../features/artist-history/ArtistPage'
+import { GenrePage } from '../features/genre-history/GenrePage'
 import { HistoryPage } from '../features/artist-history/HistoryPage'
 
 type State = { filters: Filters; period: Period }
@@ -43,6 +44,12 @@ export function App() {
     const key = safeDecode(match[1])
     if (key === null) return <main className="app"><h1>Artist not found</h1><a href="/">Dashboard</a></main>
     return <ArtistPage artistKey={key} />
+  }
+  const genre = /^\/genres\/([^/]+)\/?$/.exec(pathname)
+  if (genre) {
+    const key = safeDecode(genre[1])
+    if (key === null) return <main className="app"><h1>Genre not found</h1><a href="/">Dashboard</a></main>
+    return <GenrePage genreKey={key} />
   }
   if (pathname !== '/') return <main className="app"><h1>Page not found</h1><a href="/">Dashboard</a></main>
   return <><Dashboard /><FloatingNav items={['history']} /></>

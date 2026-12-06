@@ -175,6 +175,8 @@ def test_preview_matches_fixture_and_contents(world, client):
     assert (s["key"], s["kind"], s["mbid"], s["listens"]) == (SRC, "name", None, 3)  # 2 + shared
     assert (t["key"], t["kind"], t["mbid"], t["listens"]) == (T, "mbid", T, 4)
     assert t["country"] == "FR" and sorted(t["genres"]) == ["disco", "house"]
+    assert [r["label"] for r in t["genre_refs"]] == t["genres"]  # same order, MBID keys
+    assert all(len(r["key"]) == 36 for r in t["genre_refs"]) and s["genre_refs"] == []
     assert (
         t["sample_albums"] == ["Discovery", "Random Access Memories"]
         or len(t["sample_albums"]) == 2

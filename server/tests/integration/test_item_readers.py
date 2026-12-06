@@ -387,7 +387,7 @@ def test_timeout_rolls_back_savepoint_and_page_continues(env, monkeypatch):
     try:
         with env.engine.connect() as c:
             c.execute(text("SET TRANSACTION READ ONLY"))
-            c.execute(text("SELECT set_config('statement_timeout','5000',true)"))
+            c.execute(text("SELECT set_config('statement_timeout','10000',true)"))
             got = item_eligibility.batch(c, "song", [LOOSE, R1])
             assert got[LOOSE].unavailable_code == "check_unavailable"
             assert got[LOOSE].unavailable_reason == item_eligibility.REASONS["check_unavailable"]
@@ -395,7 +395,7 @@ def test_timeout_rolls_back_savepoint_and_page_continues(env, monkeypatch):
             # same snapshot/transaction still usable, page budget restored
             assert c.execute(text("SELECT 1")).scalar_one() == 1
             assert (
-                c.execute(text("SELECT current_setting('statement_timeout')")).scalar_one() == "5s"
+                c.execute(text("SELECT current_setting('statement_timeout')")).scalar_one() == "10s"
             )
     finally:
         release.set()
@@ -431,7 +431,7 @@ def test_empty_rule_plan_adds_no_item_cte(env):
 # ------------------------------------------------------------------ parity with the baseline code
 
 BASELINE = "5e6832e"  # main before the song/album work
-ADDITIVE = {"action"}
+ADDITIVE = {"action", "genre_refs"}  # genre pages add genre_refs
 
 
 def _strip(value):

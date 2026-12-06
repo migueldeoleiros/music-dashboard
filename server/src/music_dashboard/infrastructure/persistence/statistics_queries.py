@@ -750,7 +750,7 @@ class SQLStatisticsQueries:
             # Never surface SQL, connection URLs or driver diagnostics publicly.
             raise StatisticsUnavailable("Statistics database unavailable") from None
 
-    def _snapshot(self, c: Connection, *, statement_timeout_ms: int = 5_000) -> dict[str, Any]:
+    def _snapshot(self, c: Connection, *, statement_timeout_ms: int = 10_000) -> dict[str, Any]:
         c.execute(text("SET TRANSACTION READ ONLY"))
         c.execute(
             text("SELECT set_config('statement_timeout', :timeout, true)"),

@@ -241,7 +241,7 @@ function SearchStep({ id, kind, allArtists, setAllArtists, query, setQuery, term
         <EntityImage src={item.image_url} label={item.label} size="sm" decorative />
         <span className="merge-candidate-text">
           <strong id={`${id}-n-${index}`}>{item.label}</strong>
-          <span id={`${id}-d-${index}`}><IdentityDetails identity={item} /></span>
+          <span id={`${id}-d-${index}`}><IdentityDetails identity={item} links={false} /></span>
         </span>
       </button></li>)}</ul>}
     <div className="custom-actions"><button type="button" onClick={close}>Cancel</button></div>

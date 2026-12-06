@@ -302,7 +302,7 @@ sole authority for date boundaries and buckets: inclusive local from through day
 to becomes half-open UTC range, DST-aware; no Python boundary math. Day is finest bucket;
 one-day and all-time ranges supported. Parameterize SQL. Adapt bucket granularity, don't cap
 all-time away. T-005 sets a measured bucket budget and bounded TTL/LRU cache keyed by canonical
-filters + generation. API role statement_timeout=5s; nginx limits 10 requests/sec, burst20.
+filters + generation. API role statement_timeout=10s; nginx limits 10 requests/sec, burst20.
 Public aggregates can reveal listening patterns, especially narrow ranges/timezone comparisons;
 there is no privacy guarantee.
 

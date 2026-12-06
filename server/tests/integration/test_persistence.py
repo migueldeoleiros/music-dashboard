@@ -103,7 +103,7 @@ def test_api_role_least_privilege(migrated_db, api_url):
         ):
             assert scalar(api, f"SELECT count(*) FROM {table}") >= 0
         assert scalar(api, "SELECT count(*) FROM timezones") > 0
-        assert scalar(api, "SHOW statement_timeout") == "5s"
+        assert scalar(api, "SHOW statement_timeout") == "10s"
         for t in (
             "raw_listens",
             "quarantined_listens",
@@ -126,7 +126,7 @@ def test_api_role_least_privilege(migrated_db, api_url):
                     c.execute(text(stmt))
         with pytest.raises(DBAPIError, match="timeout"):
             with api.begin() as c:
-                c.execute(text("SELECT pg_sleep(6)"))
+                c.execute(text("SELECT pg_sleep(12)"))
     finally:
         api.dispose()
 

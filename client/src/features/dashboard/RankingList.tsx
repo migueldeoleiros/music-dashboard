@@ -1,13 +1,14 @@
 import type { components } from '../../api/schema'
 import { CompactRow, EntityImage, EntityList } from '../../components/ui'
-import { artistHref } from '../../app/navigation'
+import { artistHref, genreHref, isGenreKey } from '../../app/navigation'
 import { EmptyState } from './ChartSection'
 import { ArtistLink, reliableArtistKey } from '../artist-history/ArtistLinks'
 import { useArtistCredits } from '../artist-history/useArtistCredits'
 import { formatMetric, useMetric } from '../../app/metric'
 import { useItemRowActions, type ItemRow } from '../merge/useItemRowActions'
 
-type Item = components['schemas']['RankedEntity']
+// `tagged_only` (genre pages): directly tagged artist with no matching plays: no count, labelled instead.
+type Item = components['schemas']['RankedEntity'] & { tagged_only?: boolean }
 type Dimension = components['schemas']['RankingResponse']['dimension']
 
 // Whole row links to the primary (first credited) artist; artists link to themselves; unresolved: no link.
@@ -29,6 +30,7 @@ function useRankingActions(dimension: Dimension, item: Item, text: string, all: 
 function linksFor(dimension: Dimension, item: Item, all: Credits, excludeArtistKey?: string) {
   const credits = dimension === 'albums' || dimension === 'tracks' ? all[item.key] ?? [] : []
   const primary = dimension === 'artists' ? { key: item.key, label: item.label } : credits[0]
+  if (dimension === 'genres') return { href: isGenreKey(item.key) ? genreHref(item.key) : undefined, others: [] }
   const href = primary && primary.key !== excludeArtistKey && reliableArtistKey(primary.key) ? artistHref(primary.key) : undefined
   return { href, others: credits.slice(1).filter(a => a.key !== excludeArtistKey) }
 }
@@ -38,7 +40,7 @@ function RankRow({ dimension, item, rank, text, note, credits, excludeArtistKey 
   const actions = useRankingActions(dimension, item, text, credits)
   const metric = useMetric()
   const secondary = others.length ? <>{note && `${note} · `}{others.map((a, i) => <span key={i}>{i > 0 && ', '}<ArtistLink artist={a} className="row-inline-link" /></span>)}</> : note
-  return <CompactRow rowProps={actions.rowProps} menu={actions.children} rank={rank} label={text} href={href} src={item.image_url} showImage={dimension !== 'genres'} secondary={secondary} count={formatMetric(item.listens, metric)} />
+  return <CompactRow rowProps={actions.rowProps} menu={actions.children} rank={item.tagged_only ? undefined : rank} label={text} href={href} src={item.image_url} showImage={dimension !== 'genres'} secondary={secondary} count={item.tagged_only ? undefined : formatMetric(item.listens, metric)} />
 }
 
 function Hero({ dimension, item, text, note, credits, excludeArtistKey }: { dimension: Dimension; item: Item; text: string; note?: string; credits: Credits; excludeArtistKey?: string }) {
@@ -51,7 +53,7 @@ function Hero({ dimension, item, text, note, credits, excludeArtistKey }: { dime
     <span className="entity-text">
       <span className="entity-hero-name" title={text}>{href ? <a className="row-link" href={href}>{text}</a> : text}</span>
       {secondary && <small className="entity-secondary">{secondary}</small>}
-      <span className="entity-hero-count">{formatMetric(item.listens, metric)}{metric === 'listens' && <> <small>{dimension === 'genres' ? 'genre tags' : 'listens'}</small></>}</span>
+      {!item.tagged_only && <span className="entity-hero-count">{formatMetric(item.listens, metric)}{metric === 'listens' && <> <small>{dimension === 'genres' ? 'genre tags' : 'listens'}</small></>}</span>}
     </span>
     {actions.children}
   </li>
@@ -60,11 +62,11 @@ function Hero({ dimension, item, text, note, credits, excludeArtistKey }: { dime
 // On Repeat. Listens only (no percentages). #1 is a hero card, 2..N are compact EntityRows.
 // Genre counts are tag appearances: one per distinct genre per listen (a Rock+Jazz listen adds 1 to each).
 // Genres have no artwork at all: no image and no initials tile, just the text.
-export function RankingList({ data, excludeArtistKey }: { data: components['schemas']['RankingResponse']; excludeArtistKey?: string }) {
+export function RankingList({ data, excludeArtistKey }: { data: Omit<components['schemas']['RankingResponse'], 'items'> & { items: Item[] }; excludeArtistKey?: string }) {
   const credits = useArtistCredits(data.dimension === 'tracks' ? 'tracks' : 'albums', data.items.map(item => item.key), data.dimension === 'albums' || data.dimension === 'tracks')
   if (!data.items.length) return <EmptyState />
   const name = (item: Item) => item.label || `Missing ${data.dimension === 'tracks' ? 'title' : 'metadata'}`
-  const note = (item: Item) => item.metadata_state === 'missing' ? 'Missing metadata' : undefined
+  const note = (item: Item) => item.tagged_only ? 'Tagged, no plays' : item.metadata_state === 'missing' ? 'Missing metadata' : undefined
   const [first, ...rest] = data.items
   return <EntityList label={`Top ${data.dimension}`} className="ranking-entities" itemList={data.dimension === 'tracks' || data.dimension === 'albums' || data.dimension === 'artists'}>
     <Hero dimension={data.dimension} item={first} text={name(first)} note={note(first)} credits={credits} excludeArtistKey={excludeArtistKey} />

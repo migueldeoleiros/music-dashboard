@@ -34,7 +34,7 @@ SELECT format('CREATE ROLE music_api LOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE P
  WHERE NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'music_api') \gexec
 SELECT format('ALTER ROLE music_api LOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE PASSWORD %L', :'api_pw') \gexec
 
-ALTER ROLE music_api SET statement_timeout = '5s';
+ALTER ROLE music_api SET statement_timeout = '10s';
 ALTER ROLE music_api SET idle_in_transaction_session_timeout = '10s';
 ALTER ROLE music_api SET default_transaction_read_only = on;
 

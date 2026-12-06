@@ -4,8 +4,13 @@ from typing import Literal
 
 from pydantic import Field
 
+from music_dashboard.presentation.api.schemas.merge import GenreRef
 from music_dashboard.presentation.api.schemas.merge_items import ItemAction
-from music_dashboard.presentation.api.schemas.statistics import ContractModel, HeatmapCell
+from music_dashboard.presentation.api.schemas.statistics import (
+    ContractModel,
+    HeatmapCell,
+    SnapshotInfo,
+)
 
 
 class ArtistCredit(ContractModel):
@@ -46,6 +51,7 @@ class ArtistSummary(ContractModel):
     label: str
     image_url: str | None = None
     genres: list[str]
+    genre_refs: list[GenreRef] = []  # same order as `genres`
     total_listens: int = Field(ge=0)
 
 
@@ -69,6 +75,54 @@ class ArtistRankingPage(ContractModel):
 class ArtistHeatmap(ContractModel):
     artist_key: str
     resolved_from: str | None = None
+    year: int
+    years: list[int]
+    timezone: str
+    week_starts_on: Literal["monday"] = "monday"
+    cells: list[HeatmapCell]
+
+
+class GenreSummary(ContractModel):
+    key: str  # genre MBID
+    label: str
+    # Plays counted for this genre (dashboard ranking rule); metric-weighted, all-time.
+    total_listens: int = Field(ge=0)
+    # Stats snapshot that served the counts; null on the live path.
+    snapshot: SnapshotInfo | None = None
+
+
+class GenreArtistItem(ContractModel):
+    key: str
+    label: str
+    listens: int = Field(ge=0)
+    image_url: str | None = None
+    # True: tagged with this genre but no play is counted for it (listens == 0).
+    tagged_only: bool
+
+
+class GenreArtistsPage(ContractModel):
+    genre_key: str
+    items: list[GenreArtistItem]
+    next_cursor: str | None
+    generation: str
+
+
+class GenreTracksPage(ContractModel):
+    genre_key: str
+    items: list[ArtistRankedItem]
+    next_cursor: str | None
+    generation: str
+
+
+class GenreRecentPage(ContractModel):
+    genre_key: str
+    items: list[PublicSong]
+    next_cursor: str | None
+    generation: str
+
+
+class GenreHeatmap(ContractModel):
+    genre_key: str
     year: int
     years: list[int]
     timezone: str

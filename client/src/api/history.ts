@@ -13,6 +13,13 @@ export type ArtistSummary = Schemas['ArtistSummary']
 export type ArtistRankedItem = Schemas['ArtistRankedItem']
 export type ArtistRankingPage = Schemas['ArtistRankingPage']
 export type ArtistHeatmap = Schemas['ArtistHeatmap']
+export type GenreRef = Schemas['GenreRef']
+export type GenreSummary = Schemas['GenreSummary']
+export type GenreArtistItem = Schemas['GenreArtistItem']
+export type GenreArtistsPage = Schemas['GenreArtistsPage']
+export type GenreTracksPage = Schemas['GenreTracksPage']
+export type GenreHeatmap = Schemas['GenreHeatmap']
+export type GenreRecentPage = Schemas['GenreRecentPage']
 
 export class HistoryApiError extends Error {
   constructor(public status: number) { super(status === 503 ? 'This view is currently unavailable.' : 'Could not load this view.') }
@@ -26,6 +33,7 @@ export async function fetchHistoryJson<T>(url: string, signal?: AbortSignal): Pr
 }
 
 export function artistApi(key: string): string { return `/api/artists/${encodeURIComponent(key)}` }
+export function genreApi(key: string): string { return `/api/genres/${encodeURIComponent(key)}` }
 export function pageUrl(url: string, cursor: string | null): string {
   if (!cursor) return url
   return `${url}${url.includes('?') ? '&' : '?'}${new URLSearchParams({ cursor })}`

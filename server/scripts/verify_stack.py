@@ -283,11 +283,12 @@ elif mode == "timeout":
     st = c.execute("SHOW statement_timeout").fetchone()[0]
     t0 = time.monotonic()
     try:
-        c.execute("SELECT pg_sleep(9)")
+        c.execute("SELECT pg_sleep(15)")
         r = "NOT_CANCELLED"
     except psycopg.Error as e:
         r = e.sqlstate
-    out({"statement_timeout": st, "sleep9_result": r, "elapsed_s": round(time.monotonic() - t0, 2)})
+    elapsed = round(time.monotonic() - t0, 2)
+    out({"statement_timeout": st, "sleep15_result": r, "elapsed_s": elapsed})
 
 elif mode == "routes":
     import music_dashboard
@@ -635,14 +636,14 @@ def check_roles(db: str, api: str) -> None:
     s, cdb, crole, rep, bypass, cfg = meta.split("|")
     ok = (
         (s, cdb, crole, rep, bypass) == ("f",) * 5
-        and "statement_timeout=5s" in cfg
+        and "statement_timeout=10s" in cfg
         and ("default_transaction_read_only=on" in cfg)
     )
     record(
         "role.attributes",
         "PASS" if ok else "FAIL",
         "music_api not superuser/createdb/createrole/replication/bypassrls; role config sets "
-        "statement_timeout=5s + default_transaction_read_only=on",
+        "statement_timeout=10s + default_transaction_read_only=on",
         role_config=cfg,
     )
     r = helper(
@@ -674,14 +675,14 @@ def check_roles(db: str, api: str) -> None:
     )
     t = helper(api, None, mode="timeout")
     ok = (
-        t["statement_timeout"] == "5s"
-        and t["sleep9_result"] == "57014"
-        and 4 <= t["elapsed_s"] <= 7
+        t["statement_timeout"] == "10s"
+        and t["sleep15_result"] == "57014"
+        and 9 <= t["elapsed_s"] <= 12
     )
     record(
         "db.statement_timeout",
         "PASS" if ok else "FAIL",
-        "pg_sleep(9) as music_api cancelled by statement_timeout (57014) at ~5s",
+        "pg_sleep(15) as music_api cancelled by statement_timeout (57014) at ~5s",
         **t,
     )
 
