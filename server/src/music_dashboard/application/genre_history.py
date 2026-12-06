@@ -70,6 +70,12 @@ def _resolve_snapshot(c: Connection, pin: int | None) -> int | None:
     return int(cur)
 
 
+def _keyed_lookups(c: Connection) -> None:
+    """The ranking statement is done: artwork/credit/action lookups are tiny keyed reads where
+    nested loops (index lookups) beat the hash joins that suit the big ranking statements."""
+    c.execute(text("SELECT set_config('enable_nestloop','on',true)"))
+
+
 class GenreHistory:
     def __init__(self, engine: Engine | None = None) -> None:
         self._base = ArtistHistory(engine)  # shared read-only snapshot, fixture and 503 policy
@@ -182,6 +188,7 @@ class GenreHistory:
                 cursor, ("genre-tracks", key, limit, minutes), generation, reference
             )
             rows = queries.tracks(c, p, limit, state["after"])
+            _keyed_lookups(c)
             more = len(rows) > limit
             rows = rows[:limit]
             covers = resolve_ranked_artwork(c, "track", (r["key"] for r in rows), p)
@@ -248,6 +255,7 @@ class GenreHistory:
                 cursor, ("genre-recent", key, limit), generation, reference
             )
             rows = queries.recent(c, p, limit, state["after"])
+            _keyed_lookups(c)
             more = len(rows) > limit
             rows = rows[:limit]
             next_cursor = None
