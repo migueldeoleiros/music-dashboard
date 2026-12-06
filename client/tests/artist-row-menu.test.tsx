@@ -86,7 +86,7 @@ it('Merge opens the artist dialog for that row, re-previews, commits once and bu
   fireEvent.click(await within(dialog).findByRole('button', { name: 'Merge' }))
   await waitFor(() => expect(Number(screen.getByTestId('epoch').textContent)).toBe(before + 1))
   expect(urls.filter(url => url.startsWith('POST'))).toHaveLength(1)
-  await waitFor(() => expect(document.querySelector('.merge-toast')?.textContent).toMatch(/^Merged ‘Justice’/))
+  await waitFor(() => expect(document.querySelector('.toast')?.textContent).toMatch(/^Merged ‘Justice’/))
 })
 
 it('a row without any focusable child becomes its own tab stop and opens the menu with Shift+F10; rows with a link do not', () => {

@@ -1,4 +1,5 @@
-import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
+import { AppProviders } from './support/providers'
+import { QueryClient } from '@tanstack/react-query'
 import { cleanup, fireEvent, render, screen } from '@testing-library/react'
 import { afterEach, expect, it, vi } from 'vitest'
 import { ArtistLink } from '../src/features/artist-history/ArtistLinks'
@@ -8,7 +9,7 @@ import { HistoryPage, adjacentGroups } from '../src/features/artist-history/Hist
 afterEach(() => { cleanup(); vi.unstubAllGlobals() })
 const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status })
 const song = (title: string, group: string, key: string | null = null) => ({ title, group, artists: [{ key, label: 'A' }], album: null, image_url: null })
-const wrap = (ui: React.ReactNode) => render(<QueryClientProvider client={new QueryClient()}>{ui}</QueryClientProvider>)
+const wrap = (ui: React.ReactNode) => render(<AppProviders client={new QueryClient()}>{ui}</AppProviders>)
 
 it('links only reliable artist keys', () => {
   const { container } = render(<><ArtistLink artist={{ key: 'name:["a"]', label: 'N' }} /><ArtistLink artist={{ key: null, label: 'Plain' }} /><ArtistLink artist={{ key: 'guess', label: 'G' }} /></>)
@@ -29,18 +30,18 @@ it('history: groups pages, load more, replaces on 409, no timestamps rendered', 
     if (urls.filter(u => !u.includes('cursor')).length > 1) return json({ items: [song('Fresh', 'Today')], next_cursor: null, generation: 'g2', timezone: 'UTC' })
     return json({ items: [song('One', 'Today'), song('Two', 'Today')], next_cursor: 'c1', generation: 'g1', timezone: 'UTC' })
   }))
-  render(<HistoryPage />)
+  wrap(<HistoryPage />)
   expect(await screen.findByRole('heading', { name: 'Today' })).toBeTruthy()
   expect(screen.getByText('One')).toBeTruthy()
   fireEvent.click(screen.getByRole('button', { name: 'Load more' }))
   expect(await screen.findByText('Fresh')).toBeTruthy()
   expect(screen.queryByText('One')).toBeNull()
-  expect(screen.getByRole('status', { name: '' }).textContent).toMatch(/reloaded/)
+  expect((await screen.findByText(/History reloaded/)).getAttribute('role')).toBe('status')
 })
 
 it('history: error retry and empty state', async () => {
   vi.stubGlobal('fetch', vi.fn(async () => json({}, 503)))
-  render(<HistoryPage />)
+  wrap(<HistoryPage />)
   expect(await screen.findByRole('alert')).toBeTruthy()
   vi.stubGlobal('fetch', vi.fn(async () => json({ items: [], next_cursor: null, generation: 'g', timezone: 'UTC' })))
   fireEvent.click(screen.getByRole('button', { name: 'Retry' }))

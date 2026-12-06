@@ -68,8 +68,8 @@ body:has(.floating-nav) .app { padding-top: calc(max(.75rem, env(safe-area-inset
 .action-menu-item--unavailable:hover { background: transparent; }
 .action-menu-item--unavailable:focus-visible { background: var(--accent-soft); }
 .action-menu-reason { font-size: .75rem; line-height: 1.25; color: var(--text-muted); white-space: normal; max-width: 18rem; }
-.merge-toast-host { position: fixed; z-index: 70; left: 0; right: 0; bottom: max(.75rem, env(safe-area-inset-bottom)); display: flex; justify-content: center; padding-inline: .75rem; pointer-events: none; }
-.merge-toast { pointer-events: auto; max-width: 32rem; box-shadow: 0 8px 24px rgb(0 0 0 / 50%); }
+.toast-host { position: fixed; z-index: 70; left: 0; right: 0; bottom: max(.75rem, env(safe-area-inset-bottom)); display: flex; justify-content: center; padding-inline: .75rem; pointer-events: none; }
+.toast { pointer-events: auto; max-width: 32rem; box-shadow: 0 8px 24px rgb(0 0 0 / 50%); }
 @media (pointer: coarse), (max-width: 640px) {
   .action-menu-reason { font-size: .8125rem; }
 }

@@ -87,7 +87,13 @@ All in `client/src/components/ui/` (barrel `index.ts`).
 | `Icon` | Inline SVG Material icon, `name: 'home' \| 'history' \| 'add' \| 'search'`, `size` (24). Add new icons to its path map. |
 | `IconButton` | Round 44px icon-only control. Props: `icon, label` (required name + tooltip), `href?` (renders `<a>`) or `onClick`. |
 | `FloatingNav` | Top-left single bubble (`position: fixed`, follows scroll; `--surface` + `--border`, `--radius-lg`) holding borderless IconButtons (`bare`), Home first. Vertical on wide viewports, horizontal at `max-width: 1632px`, i.e. once the page gutter is narrower than bubble width + left offset (`1500px` `.app` max-width + 2 × (54px bubble + 12px offset); derivation in `ui.css`). Page top padding is one constant (safe-area + one bubble height + gap) regardless of icon count; a 2-icon vertical bubble may overlap content. Safe-area insets respected. `items`: dashboard `['history']`, History `['home']`, artist `['home','history']`. No bottom-left bubble, no text nav links. |
+| `NoticeProvider`, `useNotify` | The only way to tell the user something transient (merge done, data reloaded, timezone fallback). `NoticeProvider` is mounted once in `main.tsx` (and `tests/support/providers.tsx`); `useNotify()` returns `notify(message)`. Renders one floating banner (`.toast`: `.notice` look + shadow, `position: fixed`, bottom-centre, safe-area aware, `z-index: 70`, `aria-live="polite"`, `role="status"`) that disappears after `NOTICE_MS` (10 s). A newer message replaces the current one and restarts the timer. |
 | `HeatmapPanel`, `RankingList` (`features/dashboard`) | Reused as-is on the artist page (artist data, own range). |
+
+### Notifications
+- Transient feedback goes through `useNotify()`. Never render a pinned `<p className="notice">` in the page flow: it does not go away until a refresh.
+- Inline `.error` blocks (`role="alert"`, usually with Retry) stay in place for failures the user must act on. Dialog-local notices (inside `MergeDialog`) also stay in the dialog.
+- Messages are one short sentence, no timers or dismiss buttons in feature code.
 
 ### Rows and lists
 - Whole row is one link: the title anchor (`.row-link`) is stretched over the `<li>` (`::after { inset: 0 }`). Never nest anchors.

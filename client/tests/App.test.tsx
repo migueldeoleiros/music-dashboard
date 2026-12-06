@@ -1,4 +1,5 @@
-import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
+import { AppProviders } from './support/providers'
+import { QueryClient } from '@tanstack/react-query'
 import { render, screen, cleanup, fireEvent, waitFor, within } from '@testing-library/react'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { App } from '../src/app/App'
@@ -28,7 +29,7 @@ beforeEach(() => {
   queryClient = new QueryClient({ defaultOptions: { queries: { retry: false, gcTime: 0 } } })
 })
 afterEach(() => { cleanup(); queryClient.clear(); vi.unstubAllGlobals(); vi.restoreAllMocks(); vi.useRealTimers() })
-function showApp() { return render(<QueryClientProvider client={queryClient}><App /></QueryClientProvider>) }
+function showApp() { return render(<AppProviders client={queryClient}><App /></AppProviders>) }
 
 const search = () => new URLSearchParams(window.location.search)
 const calls = () => vi.mocked(fetch).mock.calls.map(([url]) => new URL(String(url), 'http://localhost')).filter(url => url.pathname !== '/api/artist-credits')

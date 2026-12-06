@@ -1,4 +1,4 @@
-import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
+import { QueryClient } from '@tanstack/react-query'
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { useRef, useState } from 'react'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
@@ -142,7 +142,7 @@ it('focus falls back to the provided element when the opener was not focusable (
 it('App wiring: clicking a row in the country list opens that country artists', async () => {
   stubMedia([])
   window.history.replaceState(null, '', '?from=2026-01-05&to=2026-01-05')
-  render(<QueryClientProvider client={queryClient}><App /></QueryClientProvider>)
+  render(<AppProviders client={queryClient}><App /></AppProviders>)
   const ranking = await screen.findByRole('region', { name: 'Countries ranked by listens' })
   const [row] = await within(ranking).findAllByRole('button')
   fireEvent.click(row)
@@ -154,7 +154,7 @@ it('App wiring: clicking a row in the country list opens that country artists', 
 it('App wiring: map selection opens the panel beside the map and survives a period change', async () => {
   stubMedia([])
   window.history.replaceState(null, '', '?from=2026-01-05&to=2026-01-05')
-  render(<QueryClientProvider client={queryClient}><App /></QueryClientProvider>)
+  render(<AppProviders client={queryClient}><App /></AppProviders>)
   // No country selected: the panel beside the map ranks countries by listens (no images), nothing is an artists panel.
   const ranking = await screen.findByRole('region', { name: 'Countries ranked by listens' })
   expect(document.querySelector('.origins-layout')!.classList.contains('has-panel')).toBe(true)

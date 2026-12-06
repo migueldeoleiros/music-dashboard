@@ -5,6 +5,7 @@ import { browserTimezone, presetRange, readFilters, readPeriod, rollingYearRange
 import { CountryArtistsPanel } from '../features/origin-map/CountryArtistsPanel'
 import { CountryRankingPanel } from '../features/origin-map/CountryRankingPanel'
 import { FloatingNav } from '../components/ui/FloatingNav'
+import { useNotify } from '../components/ui/Notice'
 import { SyncStatus } from '../components/ui/SyncStatus'
 import { SnapshotFreshness, SnapshotProvider } from '../features/dashboard/snapshot'
 import { SummaryStats } from '../features/dashboard/SummaryStats'
@@ -50,7 +51,7 @@ export function App() {
 function Dashboard() {
   const [{ filters, period }, setState] = useState(() => readState())
   const zone = useRef(browserTimezone())
-  const [timezoneNotice, setTimezoneNotice] = useState('')
+  const notify = useNotify()
   // Kept across period changes: the panel refetches with the new shared filters (an empty range shows its empty state).
   const [selectedCountry, setSelectedCountry] = useState<string | null>(null)
   const originsRef = useRef<HTMLElement>(null)
@@ -58,7 +59,6 @@ function Dashboard() {
   const apply = useCallback((next: Filters, nextPeriod: Period) => {
     window.history.pushState(null, '', writeFilters(next, window.location.search, nextPeriod))
     setState({ filters: next, period: nextPeriod })
-    setTimezoneNotice('')
   }, [])
   const fallbackTimezone = useCallback(() => {
     zone.current = 'UTC'
@@ -68,15 +68,14 @@ function Dashboard() {
       window.history.replaceState(null, '', writeFilters(next, window.location.search, previous.period))
       return { filters: next, period: previous.period }
     })
-    setTimezoneNotice('The API does not support your browser timezone, so dates are shown in UTC.')
-  }, [])
+    notify('The API does not support your browser timezone, so dates are shown in UTC.')
+  }, [notify])
   useEffect(() => {
     window.history.replaceState(null, '', writeFilters(filters, window.location.search, period))
     const onPopState = () => {
       const next = readState(zone.current)
       window.history.replaceState(null, '', writeFilters(next.filters, window.location.search, next.period))
       setState(next)
-      setTimezoneNotice('')
     }
     window.addEventListener('popstate', onPopState)
     return () => window.removeEventListener('popstate', onPopState)
@@ -94,7 +93,6 @@ function Dashboard() {
   return <SnapshotProvider bypass={!!error}><main className="app">
     <ChartPanel path="/api/heatmap" label="Daily listening" variant="heatmap" {...heatmap} />
     <Controls filters={filters} period={period} onChange={apply}><MetricToggle /></Controls>
-    {timezoneNotice && <p className="notice" role="status">{timezoneNotice}</p>}
     {error ? <p className="error" role="alert">{error} Adjust the period above.</p> : <>
       <SummaryStats filters={filters} onTimezoneRejected={fallbackTimezone} />
       <section id="rankings" className="dash-section" aria-label="Rankings"><div className="grid-4">{(['tracks', 'artists', 'albums', 'genres'] as const).map(dimension => <ChartPanel key={dimension} path={`/api/rankings/${dimension}`} label={`Top ${dimension}`} {...sharedCounted} />)}</div></section>

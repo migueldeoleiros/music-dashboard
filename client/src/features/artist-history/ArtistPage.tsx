@@ -12,7 +12,8 @@ import { SongRow } from '../../components/ui/SongRow'
 import { HeatmapPanel } from '../dashboard/HeatmapPanel'
 import { RankingList } from '../dashboard/RankingList'
 import { browserTimezone, todayInZone } from '../dashboard/filters'
-import { FeedError, FeedSkeleton, LoadMore } from './FeedParts'
+import { useNotify } from '../../components/ui/Notice'
+import { FeedError, FeedSkeleton, LoadMore, useRestartNotice } from './FeedParts'
 import { HeatmapSkeleton, RankingSkeleton } from '../dashboard/ChartSkeleton'
 import { usePagedFeed } from './usePagedFeed'
 import { formatMetric, metricParams, useMetric, type Metric } from '../../app/metric'
@@ -23,10 +24,10 @@ const NO_COVERAGE = { included_listens: 0, excluded_listens: 0, total_listens: 0
 function Rankings({ artistKey, dimension }: { artistKey: string; dimension: 'albums' | 'tracks' }) {
   const metric = useMetric()
   const feed = usePagedFeed<ArtistRankingPage['items'][number]>(`${artistApi(artistKey)}/rankings/${dimension}?${new URLSearchParams({ limit: '10', ...metricParams(metric) })}`)
+  useRestartNotice(feed.restarted, 'Listening data changed. Rankings reloaded.')
   const items = feed.pages.flatMap(page => page.items)
   const data = { dimension, items: items.map(item => ({ ...item, mbid: null, metadata_state: item.label ? 'resolved' : 'missing' })) } as unknown as components['schemas']['RankingResponse']
   return <Panel title={`Top ${dimension}`} variant="ranking">
-    {feed.restarted && <p role="status">Listening data changed. Rankings reloaded.</p>}
     {!feed.loading && !feed.error && <RankingList data={data} excludeArtistKey={artistKey} />}
     {feed.loading && <RankingSkeleton label={`Top ${dimension}`} />}
     <FeedError error={feed.error} retry={feed.retry} />
@@ -35,9 +36,9 @@ function Rankings({ artistKey, dimension }: { artistKey: string; dimension: 'alb
 
 function Recent({ artistKey }: { artistKey: string }) {
   const feed = usePagedFeed<PublicSong>(`${artistApi(artistKey)}/recent?limit=50`)
+  useRestartNotice(feed.restarted, 'Listening data changed. Recent songs reloaded.')
   const items = feed.pages.flatMap(page => page.items)
   return <Panel title="Recent songs">
-    {feed.restarted && <p role="status">Listening data changed. Recent songs reloaded.</p>}
     {feed.loading && !items.length && <FeedSkeleton />}
     <ol className="entity-list" data-item-list="" tabIndex={-1}>{items.map((song, index) => <SongRow key={index} song={song} excludeArtistKey={artistKey} />)}</ol>
     {!feed.loading && !feed.error && !items.length && <p className="entity-empty">No recent songs yet.</p>}
@@ -89,7 +90,7 @@ export function ArtistPage({ artistKey }: { artistKey: string }) {
   const [merging, setMergingState] = useState<string | null>(null)
   const mergingRef = useRef<string | null>(null)
   const setMerging = (key: string | null) => { mergingRef.current = key; setMergingState(key) }
-  const [merged, setMerged] = useState<string | null>(null)
+  const notify = useNotify()
   const artist = query.data
   const canonicalKey = artist?.key ?? artistKey
   const missing = query.error instanceof HistoryApiError && query.error.status === 404
@@ -117,21 +118,20 @@ export function ArtistPage({ artistKey }: { artistKey: string }) {
     setMerging(null)
     if (!onSource && window.location.pathname !== artistHref(result.canonical_key)) return
     if (result.status === 'undone') {
-      setMerged('That merge was already undone on the server. Nothing changed.')
+      notify('That merge was already undone on the server. Nothing changed.')
       return
     }
-    setMerged(onSource || window.location.pathname === artistHref(result.canonical_key) ? `Merged “${artist?.label ?? result.source_key}” into the canonical artist.` : null)
+    notify(`Merged “${artist?.label ?? result.source_key}” into the canonical artist.`)
     if (onSource) replaceRoute(artistHref(result.canonical_key))
   }
   return <main className="app artist-page">
     <FloatingNav items={['home', 'history']} />
     {query.isPending && <p role="status">Loading artist…</p>}
     {missing ? <section><h1>Artist not found</h1><p>This artist link is no longer available. Return to the dashboard to find an artist.</p></section> : <FeedError error={query.error} retry={() => void query.refetch()} />}
-    {merged && <p role="status" className="notice">{merged}</p>}
     {artist && <>
       <header className="artist-profile"><EntityImage src={artist.image_url} label={artist.label} size="hero" decorative /><div><h1>{artist.label}</h1><p className="artist-total">{formatMetric(artist.total_listens, metric)}{metric === 'listens' && <> <span>listens</span></>}</p>{artist.genres.length > 0 && <p className="entity-secondary">{artist.genres.join(' · ')}</p>}</div>
         <ActionMenu className="artist-actions" label="Artist actions" items={[
-          { kind: 'button', label: 'Merge', onSelect: () => { setMerged(null); setMerging(artist.key) } },
+          { kind: 'button', label: 'Merge', onSelect: () => setMerging(artist.key) },
           { kind: 'link', label: 'Search', hint: 'Search on YouTube Music', href: ytMusicSearchUrl(artist.label) },
         ]} />
       </header>

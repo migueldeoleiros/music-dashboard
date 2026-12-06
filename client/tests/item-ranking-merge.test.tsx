@@ -80,7 +80,7 @@ it('success: bumps the data epoch, invalidates queries (not refresh), announces,
   await waitFor(() => expect(Number(screen.getByTestId('epoch').textContent)).toBe(before + 1))
   expect(client.getQueryState(['x'])?.isInvalidated).toBe(true)
   expect(client.getQueryState(['refresh'])?.isInvalidated).toBe(false)
-  await waitFor(() => expect(document.querySelector('.merge-toast')?.textContent).toMatch(/Merged ‘One More Time \(Radio Edit\)’ into ‘.+’\./))
+  await waitFor(() => expect(document.querySelector('.toast')?.textContent).toMatch(/Merged ‘One More Time \(Radio Edit\)’ into ‘.+’\./))
   expect(screen.queryByRole('menu')).toBeNull()
   expect(document.querySelector('dialog[open]')).toBeNull()
   // source row is still listed in this static test, so after the give-up delay focus goes to the target row's

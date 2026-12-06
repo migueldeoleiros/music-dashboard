@@ -3,6 +3,7 @@ import { StrictMode } from 'react'
 import { createRoot } from 'react-dom/client'
 import { App } from './app/App'
 import { EditorAuthProvider } from './features/editor-auth/EditorAuth'
+import { NoticeProvider } from './components/ui/Notice'
 import { ItemMergeProvider } from './features/merge/ItemMergeProvider'
 import './styles/global.css'
 import './styles/shell.css'
@@ -17,11 +18,13 @@ const queryClient = new QueryClient({ defaultOptions: { queries: { staleTime: 60
 createRoot(document.getElementById('root')!).render(
   <StrictMode>
     <QueryClientProvider client={queryClient}>
-      <EditorAuthProvider>
-        <ItemMergeProvider>
-          <App />
-        </ItemMergeProvider>
-      </EditorAuthProvider>
+      <NoticeProvider>
+        <EditorAuthProvider>
+          <ItemMergeProvider>
+            <App />
+          </ItemMergeProvider>
+        </EditorAuthProvider>
+      </NoticeProvider>
     </QueryClientProvider>
   </StrictMode>,
 )
