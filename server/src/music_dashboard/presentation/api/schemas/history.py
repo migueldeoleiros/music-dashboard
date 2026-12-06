@@ -108,6 +108,13 @@ class GenreTracksPage(ContractModel):
     generation: str
 
 
+class GenreRecentPage(ContractModel):
+    genre_key: str
+    items: list[PublicSong]
+    next_cursor: str | None
+    generation: str
+
+
 class GenreHeatmap(ContractModel):
     genre_key: str
     year: int

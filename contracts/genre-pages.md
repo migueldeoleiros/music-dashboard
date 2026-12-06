@@ -7,6 +7,7 @@ Spec: `~/.local/share/agent-specs/music-dashboard/genre-pages.md`. DTOs: `schema
 - `GET /api/genres/{genre_key}/rankings/artists` -> GenreArtistsPage (items: GenreArtistItem).
 - `GET /api/genres/{genre_key}/rankings/tracks` -> GenreTracksPage (items: ArtistRankedItem, same as artist page tracks; credits come from `/api/artist-credits`).
 - `GET /api/genres/{genre_key}/heatmap` -> GenreHeatmap; `year`, `tz` and `metric` behave like the artist heatmap.
+- `GET /api/genres/{genre_key}/recent` -> GenreRecentPage (items: PublicSong, newest first, like the artist `recent` feed). Same gate as artist recent: 503 unless public event feeds are enabled and not fixture mode. Same no-exact-time rules (no timestamps, listen ids). Counted plays only (membership rule below), one row per play.
 - Feeds take `limit` (default 50, max 100), `cursor` (opaque, 409 when stale) and `metric=listens|minutes`.
 
 ## Semantics

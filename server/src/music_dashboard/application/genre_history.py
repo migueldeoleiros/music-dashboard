@@ -24,6 +24,7 @@ from music_dashboard.infrastructure.persistence.timezones import load_timezones
 from music_dashboard.presentation.api.schemas.history import (
     GenreArtistsPage,
     GenreHeatmap,
+    GenreRecentPage,
     GenreSummary,
     GenreTracksPage,
 )
@@ -171,3 +172,6 @@ class GenreHistory:
                     "cells": queries.heatmap_cells(c, p, year),
                 }
             )
+
+    def recent(self, genre_key: str, limit: int = 50, cursor: str | None = None) -> GenreRecentPage:
+        raise HTTPException(503, "Genre data unavailable")

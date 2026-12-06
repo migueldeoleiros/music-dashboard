@@ -22,7 +22,7 @@ def test_all_chart_families_and_get_only() -> None:
     assert set(all_paths["/api/refresh"]) == {"get", "post"}
     additive = ("/api/artist", "/api/history")  # separate public event-feed contract
     assert sum(p.startswith(additive) for p in all_paths) == 6
-    assert sum(p.startswith("/api/genres/") for p in all_paths) == 4  # genre page contract
+    assert sum(p.startswith("/api/genres/") for p in all_paths) == 5  # genre page contract
     assert set(all_paths["/api/editor/session"]) == {"post"}  # unlock only; never refreshes
     assert set(all_paths["/api/merges/artists"]) == {"post"}  # protected commit (no undo route)
     body = all_paths["/api/merges/artists"]["post"]["requestBody"]
@@ -47,7 +47,7 @@ def test_all_chart_families_and_get_only() -> None:
         and not p.startswith(("/api/merges/", "/api/genres/"))
     }
     assert len(paths) == 13
-    assert len(all_paths) == 34
+    assert len(all_paths) == 35
     assert "/api/countries/{code}/artists" in paths
     for path, operations in paths.items():
         assert set(operations) == {"get"}

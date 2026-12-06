@@ -851,6 +851,45 @@
         "title": "GenreHeatmap",
         "type": "object"
       },
+      "GenreRecentPage": {
+        "additionalProperties": false,
+        "properties": {
+          "generation": {
+            "title": "Generation",
+            "type": "string"
+          },
+          "genre_key": {
+            "title": "Genre Key",
+            "type": "string"
+          },
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/PublicSong"
+            },
+            "title": "Items",
+            "type": "array"
+          },
+          "next_cursor": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Next Cursor"
+          }
+        },
+        "required": [
+          "genre_key",
+          "items",
+          "next_cursor",
+          "generation"
+        ],
+        "title": "GenreRecentPage",
+        "type": "object"
+      },
       "GenreRef": {
         "additionalProperties": false,
         "description": "Stable link target for a recognized genre; `key` is the genre MBID.",
@@ -4730,6 +4769,107 @@
           }
         },
         "summary": "Genre Tracks",
+        "tags": [
+          "genre-history"
+        ]
+      }
+    },
+    "/api/genres/{genre_key}/recent": {
+      "get": {
+        "operationId": "genre_recent_api_genres__genre_key__recent_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "genre_key",
+            "required": true,
+            "schema": {
+              "title": "Genre Key",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "default": 50,
+              "maximum": 100,
+              "minimum": 1,
+              "title": "Limit",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "cursor",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "maxLength": 256,
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Cursor"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/GenreRecentPage"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Bad Request"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Service Unavailable"
+          }
+        },
+        "summary": "Genre Recent",
         "tags": [
           "genre-history"
         ]

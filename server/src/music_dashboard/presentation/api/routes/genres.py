@@ -7,6 +7,7 @@ from fastapi import APIRouter, Query
 from music_dashboard.presentation.api.schemas.history import (
     GenreArtistsPage,
     GenreHeatmap,
+    GenreRecentPage,
     GenreSummary,
     GenreTracksPage,
 )
@@ -59,3 +60,8 @@ def genre_heatmap(
     metric: Metric = "listens",
 ) -> Any:
     return genre_service().heatmap(genre_key, year=year, tz=tz, minutes=metric == "minutes")
+
+
+@router.get("/{genre_key}/recent", response_model=GenreRecentPage)
+def genre_recent(genre_key: str, limit: Limit = 50, cursor: Cursor = None) -> Any:
+    return genre_service().recent(genre_key, limit=limit, cursor=cursor)

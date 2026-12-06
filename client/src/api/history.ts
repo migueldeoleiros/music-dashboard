@@ -19,6 +19,7 @@ export type GenreArtistItem = Schemas['GenreArtistItem']
 export type GenreArtistsPage = Schemas['GenreArtistsPage']
 export type GenreTracksPage = Schemas['GenreTracksPage']
 export type GenreHeatmap = Schemas['GenreHeatmap']
+export type GenreRecentPage = Schemas['GenreRecentPage']
 
 export class HistoryApiError extends Error {
   constructor(public status: number) { super(status === 503 ? 'This view is currently unavailable.' : 'Could not load this view.') }
