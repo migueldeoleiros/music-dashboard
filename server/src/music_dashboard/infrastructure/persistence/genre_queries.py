@@ -147,8 +147,10 @@ _ARTISTS_TAIL = """
 )
 SELECT tier, key, label, listens, votes FROM merged
 WHERE CAST(:a_tier AS int) IS NULL OR tier>CAST(:a_tier AS int) OR (tier=CAST(:a_tier AS int) AND (
-  (tier=1 AND (listens<CAST(:a_listens AS bigint) OR (listens=CAST(:a_listens AS bigint) AND key>:a_key)))
-  OR (tier=2 AND (votes<CAST(:a_votes AS bigint) OR (votes=CAST(:a_votes AS bigint)
+  (tier=1 AND (listens<CAST(:a_listens AS bigint)
+      OR (listens=CAST(:a_listens AS bigint) AND key>:a_key)))
+  OR (tier=2 AND (votes<CAST(:a_votes AS bigint)
+      OR (votes=CAST(:a_votes AS bigint)
       AND (label COLLATE "C">CAST(:a_label AS text)
       OR (label COLLATE "C"=CAST(:a_label AS text)
       AND key>:a_key)))))))
