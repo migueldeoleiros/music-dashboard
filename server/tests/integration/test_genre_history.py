@@ -251,3 +251,31 @@ def test_artist_summary_genre_refs_follow_genres_order(world):
     artist = ah.ArtistHistory(world[0]._base.engine).summary(N["a2"])
     assert artist.genres == [r.label for r in artist.genre_refs] == ["Jazz", "Rock"]
     assert {r.label: r.key for r in artist.genre_refs} == {"Jazz": N["jazz"], "Rock": N["rock"]}
+
+
+def test_name_only_member_of_tagged_group_counts_through_group_metadata(world):
+    g, q, db = world
+    before = g.summary(N["rock"]).total_listens
+    with db.begin() as c:
+        lid = c.execute(
+            text(
+                "INSERT INTO listens(user_name,listened_at,recording_msid,track_name,artist_name)"
+                " VALUES ('g','2026-03-01T00:00:00Z',gen_random_uuid(),'Hal song','Hal')"
+                " RETURNING id"
+            )
+        ).scalar_one()
+        c.execute(
+            text("INSERT INTO listen_artists VALUES (:l,0,'Hal',NULL)"), {"l": lid}
+        )  # credit-less of mbid: only a name key
+        for member, depth in ((N["a1"], 0), ("name:hal", 1)):
+            c.execute(
+                text(
+                    "INSERT INTO entity_effective_map VALUES ('artist',CAST(:m AS text),"
+                    "CAST(:r AS text),'Ann',CAST(:r AS uuid),:d,CAST(:r AS text),CAST(:r AS text))"
+                ),
+                {"m": member, "r": N["a1"], "d": depth},
+            )
+        c.execute(text("UPDATE data_generation SET identity_generation=identity_generation+1"))
+    after = g.summary(N["rock"]).total_listens
+    assert after == before + 1 == dash(q, False)[N["rock"]]  # Hal's play takes Ann's tags
+    assert N["a1"] in {a.key for a in all_pages(g.artists, N["rock"], limit=50)}

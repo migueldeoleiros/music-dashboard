@@ -36,9 +36,47 @@ _CTES = (
 _RENAME = re.compile(rf"\b({_CTES})\b")
 
 
+# All-time: the shared date window selects every listen, so it is replaced (not just widened) by
+# the prefilter below. A real window predicate makes the planner estimate ~40 rows for the CTE and
+# pick nested loops over 100k+ credits.
+_WINDOW = """l.listened_at >= b.lo AND l.listened_at < b.hi
+ AND (l.listened_at AT TIME ZONE :tz)::date
+     BETWEEN CAST(:from_date AS date) AND CAST(:to_date AS date)"""
+
+# Necessary condition only: a listen can count for :genre solely if SOME candidate entity of it
+# carries a :genre tag. Winners are still chosen across ALL genres of every kept listen, so this
+# never changes membership; it only avoids ranking the listens that cannot match.
+_TAGGED = """
+ AND (l.recording_mbid IN (SELECT entity_mbid FROM entity_genres
+        WHERE entity_type='recording' AND genre_mbid=CAST(:genre AS uuid))
+  OR l.release_group_mbid IN (SELECT entity_mbid FROM entity_genres
+        WHERE entity_type='release_group' AND genre_mbid=CAST(:genre AS uuid))
+  OR EXISTS (SELECT 1 FROM listen_artists a WHERE a.listen_id=l.id AND a.artist_mbid IN (
+        SELECT entity_mbid FROM entity_genres
+        WHERE entity_type='artist' AND genre_mbid=CAST(:genre AS uuid)
+        {members}))
+  {names})"""
+# Grouped credits take the group's metadata MBID. MBID members of a group whose metadata MBID is
+# tagged are kept via their own MBID; name-only members cannot be matched without folding, so
+# when such a group exists the artist level is not prefiltered (credit-less listens included).
+_MEMBERS = """UNION SELECT CASE WHEN m.member_key ~ '^[0-9a-f-]{36}$'
+          THEN CAST(m.member_key AS uuid) END
+        FROM entity_effective_map m JOIN entity_genres e ON e.entity_type='artist'
+         AND e.entity_mbid=m.meta_mbid AND e.genre_mbid=CAST(:genre AS uuid)
+        WHERE m.entity_type='artist'"""
+_NAMES = """OR EXISTS (SELECT 1 FROM entity_effective_map m JOIN entity_genres e
+        ON e.entity_type='artist' AND e.entity_mbid=m.meta_mbid
+         AND e.genre_mbid=CAST(:genre AS uuid)
+        WHERE m.entity_type='artist' AND m.member_key LIKE 'name:%')"""
+
+
 def _membership(flags: MapFlags) -> str:
     text_ = (_P1 + (_CRED_M if flags.artist else _CRED_L) + _P2).split("), country_credits AS (")[0]
-    return _RENAME.sub(r"g_\1", text_)
+    assert text_.count(_WINDOW) == 1  # the prefilter hooks into the shared window predicate
+    tagged = _TAGGED.format(
+        members=_MEMBERS if flags.artist else "", names=_NAMES if flags.artist else ""
+    )
+    return _RENAME.sub(r"g_\1", text_.replace(_WINDOW, "TRUE" + tagged))
 
 
 def head(flags: MapFlags) -> str:
@@ -47,7 +85,7 @@ def head(flags: MapFlags) -> str:
         _membership(flags)
         + """
 ), genre_hits AS MATERIALIZED (
- SELECT DISTINCT id FROM g_genre_ranking_values WHERE key=:genre
+ SELECT DISTINCT id FROM g_genre_ranking_values WHERE key=CAST(:genre AS text)
 ), selected AS MATERIALIZED (
  SELECT a.* FROM g_selected a JOIN genre_hits h ON h.id=a.id
 )"""
