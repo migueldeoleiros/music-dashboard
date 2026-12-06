@@ -1,5 +1,7 @@
 # Local deployment and recovery
 
+Deploying to the NAS (music.miguel.md): see [deploying](deploying.md) and `deploy/deploy.sh`.
+
 No public deployment, DNS or TLS is done or automated here. Web binds loopback by default;
 an existing reverse proxy/TLS for the eventual `music.miguel.md` must be configured
 separately after review (sketch below). Follow

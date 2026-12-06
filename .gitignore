@@ -16,3 +16,4 @@ coverage/
 backups/
 *.egg-info/
 .workmux/
+deploy/deploy.env
