@@ -12,21 +12,27 @@ from fastapi import HTTPException
 from sqlalchemy import Connection, Engine, text
 
 from music_dashboard.application.artist_history import ArtistHistory, cursor_store
+from music_dashboard.config import settings
 from music_dashboard.infrastructure.persistence import genre_queries as queries
 from music_dashboard.infrastructure.persistence.artist_queries import ITEM_TYPE
 from music_dashboard.infrastructure.persistence.artwork_resolver import (
+    project_songs,
     resolve_artwork,
     resolve_ranked_artwork,
+    resolve_song_artwork,
+    song_keys,
 )
-from music_dashboard.infrastructure.persistence.identity_map import map_flags
+from music_dashboard.infrastructure.persistence.identity_map import canon_lookup, map_flags
 from music_dashboard.infrastructure.persistence.item_eligibility import batch as item_actions
 from music_dashboard.infrastructure.persistence.timezones import load_timezones
 from music_dashboard.presentation.api.schemas.history import (
+    ArtistCredit,
     GenreArtistsPage,
     GenreHeatmap,
     GenreRecentPage,
     GenreSummary,
     GenreTracksPage,
+    PublicSong,
 )
 
 
@@ -174,4 +180,56 @@ class GenreHistory:
             )
 
     def recent(self, genre_key: str, limit: int = 50, cursor: str | None = None) -> GenreRecentPage:
-        raise HTTPException(503, "Genre data unavailable")
+        if settings.fixture_mode or not getattr(settings, "public_event_feeds_enabled", False):
+            raise HTTPException(503, "Public event feeds unavailable")
+        key = _key(genre_key)
+        _limit(limit)
+        with self._snapshot() as (c, generation, reference):
+            p, _ = self._params(c, key)
+            state = ArtistHistory._page_state(
+                cursor, ("genre-recent", key, limit), generation, reference
+            )
+            rows = queries.recent(c, p, limit, state["after"])
+            more = len(rows) > limit
+            rows = rows[:limit]
+            next_cursor = None
+            if more:
+                state["after"] = (rows[-1]["listened_at"].isoformat(), rows[-1]["id"])
+                next_cursor = cursor_store.issue(state)
+            flags = p["flags"]
+            primaries = {r["artists"][0]["key"] for r in rows if r["artists"]}
+            grouped = set(canon_lookup(c, primaries)) if flags.artist else set()
+            specs = [
+                song_keys(
+                    recording_mbid=r["recording_mbid"],
+                    release_group_mbid=r["release_group_mbid"],
+                    release_mbid=r["release_mbid"],
+                    artist_name=r["raw_artist"],
+                    track_name=r["raw_track"],
+                    release_name=r["raw_album"],
+                    primary_artist_key=(r["artists"][0]["key"] if r["artists"] else None),
+                    whitespace=p["whitespace"],
+                    grouped_artist=bool(r["artists"] and r["artists"][0]["key"] in grouped),
+                )
+                for r in rows
+            ]
+            views = project_songs(c, flags, specs)
+            covers = resolve_song_artwork(c, [v.keys for v in views], p)
+            actions = item_actions(c, "song", (v.key for v in views))
+            return GenreRecentPage(
+                items=[
+                    PublicSong(
+                        title=v.title or r["title"],
+                        album=r["album"],
+                        artists=[
+                            ArtistCredit.model_validate(a) for a in (v.credits or r["artists"])
+                        ],
+                        image_url=url,
+                        action=actions[v.key],
+                    )
+                    for r, v, url in zip(rows, views, covers, strict=True)
+                ],
+                genre_key=key,
+                generation=generation,
+                next_cursor=next_cursor,
+            )

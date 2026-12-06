@@ -203,13 +203,16 @@ def recent(
     p: dict[str, Any],
     limit: int,
     after: tuple[str, int] | None,
+    prefix: str | None = None,
+    canon: bool | None = None,
 ) -> list[dict[str, Any]]:
+    """`prefix`/`canon` let another scope (genre pages) supply its own `selected` CTE."""
     # Page BEFORE projecting credits; each repeated listen stays a separate row.
     rows = [
         dict(row)
         for row in c.execute(
             text(
-                match(p)
+                (prefix or match(p))
                 + f"""
  , page AS MATERIALIZED (
  SELECT * FROM selected WHERE CAST(:after_at AS text) IS NULL
@@ -246,11 +249,12 @@ def recent(
             },
         ).mappings()
     ]
-    if p.get("members") is not None:  # S14: canonical key/label, one credit per canonical key
-        canon = canon_lookup(c, {a["key"] for r in rows for a in r["artists"] if a["key"]})
-        if canon:
+    if canon if canon is not None else p.get("members") is not None:
+        # S14: canonical key/label, one credit per canonical key
+        found = canon_lookup(c, {a["key"] for r in rows for a in r["artists"] if a["key"]})
+        if found:
             for r in rows:
-                r["artists"] = remap_credits(canon, r["artists"])
+                r["artists"] = remap_credits(found, r["artists"])
     return rows
 
 
