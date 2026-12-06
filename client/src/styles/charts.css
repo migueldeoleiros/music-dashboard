@@ -37,7 +37,8 @@
   .map-picker::-webkit-scrollbar { display: none; }
   .heat-legend, .map-legend { font-size: .72rem; }
 }
-.genre-links a { flex: none; min-height: 28px; display: inline-flex; align-items: center; padding: .15rem .6rem; font-size: .72rem; border-radius: var(--radius-lg); background: var(--surface-2); color: var(--text-muted); text-decoration: none; }
+.genre-links { display: flex; flex-wrap: wrap; gap: .3rem; margin-top: .6rem; }
+.genre-links a { min-height: 28px; display: inline-flex; align-items: center; padding: .15rem .6rem; font-size: .72rem; border-radius: var(--radius-lg); background: var(--surface-2); color: var(--text-muted); text-decoration: none; }
 .genre-links a:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; color: var(--text); }
 @media (hover: hover) { .genre-links a:hover { color: var(--accent); } }
 @media (max-width: 720px), (pointer: coarse) { .genre-links a { min-height: var(--tap-size); padding-inline: 1rem; font-size: .85rem; } }

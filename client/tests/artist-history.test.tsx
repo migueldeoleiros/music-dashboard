@@ -5,6 +5,7 @@ import { afterEach, expect, it, vi } from 'vitest'
 import { ArtistLink } from '../src/features/artist-history/ArtistLinks'
 import { ArtistPage } from '../src/features/artist-history/ArtistPage'
 import { HistoryPage, adjacentGroups } from '../src/features/artist-history/HistoryPage'
+import { usePagedFeed } from '../src/features/artist-history/usePagedFeed'
 
 afterEach(() => { cleanup(); vi.unstubAllGlobals() })
 const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status })
@@ -67,4 +68,22 @@ it('artist page: not-found state and new layout', async () => {
   expect(screen.queryByText(/all-time/)).toBeNull()
   expect(screen.getByRole('link', { name: 'Home' })).toBeTruthy()
   expect(screen.getByRole('link', { name: 'Listening history' })).toBeTruthy()
+})
+
+it('paged feed: Load more after a URL change never replays the old cursor', async () => {
+  const seen: string[] = []
+  vi.stubGlobal('fetch', vi.fn(async (url: string) => {
+    seen.push(url)
+    const minutes = url.includes('metric=minutes')
+    if (url.includes('cursor=') && !url.includes(minutes ? 'cursor=cm' : 'cursor=cl')) return json({}, 409)
+    return json({ items: [song(minutes ? 'M' : 'L', 'Today')], next_cursor: url.includes('cursor=') ? null : minutes ? 'cm' : 'cl', generation: 'g', timezone: 'UTC' })
+  }))
+  const Probe = ({ metric }: { metric: string }) => { const feed = usePagedFeed<{ title: string }>(`/api/x?limit=1${metric === 'minutes' ? '&metric=minutes' : ''}`); return <><button type="button" onClick={feed.loadMore}>more</button><span>{feed.pages.flatMap(p => p.items).map(i => i.title).join('')}</span></> }
+  const { rerender } = wrap(<Probe metric="listens" />)
+  expect(await screen.findByText('L')).toBeTruthy()
+  rerender(<AppProviders client={new QueryClient()}><Probe metric="minutes" /></AppProviders>)
+  expect(await screen.findByText('M')).toBeTruthy()
+  fireEvent.click(screen.getByRole('button', { name: 'more' }))
+  expect(await screen.findByText('MM')).toBeTruthy()
+  expect(seen.filter(url => url.includes('cursor=cl') && url.includes('minutes'))).toEqual([])
 })

@@ -759,14 +759,17 @@ describe('genre links in charts', () => {
     { key: 'other', label: 'Other', listens: 1, share: 0.1, is_other: false }, // real genre sharing the synthetic key/label
   ]
   const pie = (dimension: string) => ({ ...base, range, dimension, slices })
-  const clicked = (p: AnyOpt) => { window.history.replaceState(null, '', '/'); h.handlers.click(p); return window.location.pathname }
+  // Real ECharts events: pie items carry the slice id in `name` and an auto `seriesName`; line areas carry the id in `seriesName`.
+  const clicked = (p: AnyOpt) => { window.history.replaceState(null, '', '/'); h.handlers.click({ seriesName: 'series\u00000', ...p }); return window.location.pathname }
   const names = () => lastOption().series[0].data.map((d: AnyOpt) => d.name as string)
 
   it('pie: native link list for linkable genres only, duplicate labels keep their own targets', () => {
     render(<PieChart data={pie('genres') as never} />)
     const links = screen.getAllByRole('link')
     expect(links.map((a) => a.getAttribute('href'))).toEqual([`/genres/${G1}`, `/genres/${G2}`])
-    expect(screen.getByRole('navigation', { name: 'Open a genre page' })).toBeTruthy()
+    const nav = screen.getByRole('navigation', { name: 'Open a genre page' })
+    expect(nav.className).toBe('genre-links') // plain visible row, not the visually hidden map picker
+    expect(nav.closest('.chart-stage')).toBeNull() // sits below the canvas, never overlapping it
   })
 
   it('pie: clicking a slice navigates by key; synthetic Other and non-MBID never navigate', () => {

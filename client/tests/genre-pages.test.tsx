@@ -182,3 +182,22 @@ it('merge identity details link genre_refs, keep text without refs and when link
   expect(screen.queryAllByRole('link')).toHaveLength(0)
   expect(container.textContent).toContain('US · rock, pop')
 })
+
+it('metric change discards the old cursor: Load more continues the new metric without a 409 restart', async () => {
+  const seen: [string | null, string | null][] = []
+  stub({ artists: url => {
+    const metric = url.searchParams.get('metric') ?? 'listens'
+    const cursor = url.searchParams.get('cursor')
+    seen.push([metric, cursor])
+    if (cursor && cursor !== `c-${metric}`) return json({}, 409)
+    return cursor ? json(artistsPage([artist(A2, `Second ${metric}`, 1)])) : json(artistsPage([artist(A1, `First ${metric}`, 2)], `c-${metric}`))
+  } })
+  wrap(<GenrePage genreKey={GENRE_KEY} />)
+  await screen.findByText('First listens')
+  fireEvent.click(screen.getByRole('button', { name: 'Minutes' }))
+  fireEvent.click(await screen.findByRole('button', { name: 'Load more' }))
+  expect(await screen.findByText('Second minutes')).toBeTruthy()
+  expect(screen.getByText('First minutes')).toBeTruthy()
+  expect(seen).not.toContainEqual(['minutes', 'c-listens'])
+  setMetric('listens')
+})
