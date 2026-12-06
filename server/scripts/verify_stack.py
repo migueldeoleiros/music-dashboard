@@ -287,7 +287,8 @@ elif mode == "timeout":
         r = "NOT_CANCELLED"
     except psycopg.Error as e:
         r = e.sqlstate
-    out({"statement_timeout": st, "sleep15_result": r, "elapsed_s": round(time.monotonic() - t0, 2)})
+    elapsed = round(time.monotonic() - t0, 2)
+    out({"statement_timeout": st, "sleep15_result": r, "elapsed_s": elapsed})
 
 elif mode == "routes":
     import music_dashboard
