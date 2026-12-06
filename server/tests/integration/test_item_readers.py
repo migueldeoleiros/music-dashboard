@@ -431,7 +431,7 @@ def test_empty_rule_plan_adds_no_item_cte(env):
 # ------------------------------------------------------------------ parity with the baseline code
 
 BASELINE = "5e6832e"  # main before the song/album work
-ADDITIVE = {"action"}
+ADDITIVE = {"action", "genre_refs"}  # genre pages add genre_refs
 
 
 def _strip(value):
