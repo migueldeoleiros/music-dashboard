@@ -99,7 +99,8 @@ const linkable = (items: Linkable[], dimension: string) => dimension === 'genres
 function genreClick(items: Linkable[], dimension: string) {
   const targets = new Map(linkable(items, dimension).map(item => [seriesId(item), item.key]))
   return (p: { name?: string; seriesName?: string }) => {
-    const key = targets.get(p.seriesName ?? p.name ?? '')
+    // Pie events carry the slice id in `name` (`seriesName` is ECharts' auto "series0"); line events carry it in `seriesName`.
+    const key = targets.get(p.seriesName ?? '') ?? targets.get(p.name ?? '')
     if (key) navigate(genreHref(key))
   }
 }

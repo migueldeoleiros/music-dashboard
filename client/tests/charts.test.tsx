@@ -759,7 +759,8 @@ describe('genre links in charts', () => {
     { key: 'other', label: 'Other', listens: 1, share: 0.1, is_other: false }, // real genre sharing the synthetic key/label
   ]
   const pie = (dimension: string) => ({ ...base, range, dimension, slices })
-  const clicked = (p: AnyOpt) => { window.history.replaceState(null, '', '/'); h.handlers.click(p); return window.location.pathname }
+  // Real ECharts events: pie items carry the slice id in `name` and an auto `seriesName`; line areas carry the id in `seriesName`.
+  const clicked = (p: AnyOpt) => { window.history.replaceState(null, '', '/'); h.handlers.click({ seriesName: 'series\u00000', ...p }); return window.location.pathname }
   const names = () => lastOption().series[0].data.map((d: AnyOpt) => d.name as string)
 
   it('pie: native link list for linkable genres only, duplicate labels keep their own targets', () => {
