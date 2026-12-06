@@ -13,7 +13,12 @@ from typing import Any
 
 from sqlalchemy import Connection, text
 
-from music_dashboard.infrastructure.persistence import artist_queries
+from music_dashboard.infrastructure.persistence import (
+    artist_queries,
+)
+from music_dashboard.infrastructure.persistence import (
+    statistics_snapshot_queries as snapshot_queries,
+)
 from music_dashboard.infrastructure.persistence.identity_map import MapFlags
 from music_dashboard.infrastructure.persistence.statistics_queries import (
     _CRED_L,
@@ -80,8 +85,25 @@ def _membership(flags: MapFlags) -> str:
     return _RENAME.sub(r"g_\1", text_.replace(_WINDOW, "TRUE" + tagged))
 
 
-def head(flags: MapFlags) -> str:
+# Snapshot path: counted plays come straight from the generation's facts (`stats_genre_rank`
+# holds the distinct (listen, genre) pairs of the dashboard rule), so no membership CTEs run.
+_SNAP_HEAD = """
+WITH selected AS MATERIALIZED (
+ SELECT l.*, (l.listened_at AT TIME ZONE :tz)::date AS day,
+  CASE WHEN CAST(:minutes AS boolean) THEN l.w_min ELSE 1.0 END AS w
+ FROM stats_genre_rank g JOIN stats_listen l ON l.generation_id=@G@ AND l.id=g.id
+ WHERE g.generation_id=@G@ AND g.key=CAST(:genre AS text)
+"""
+
+
+def _snap_head(gen: int) -> str:
+    return _SNAP_HEAD.replace("@G@", str(int(gen))) + ")"
+
+
+def head(flags: MapFlags, snap: int | None = None) -> str:
     """Membership CTEs + `selected` (counted plays of :genre, with day and metric weight w)."""
+    if snap is not None:
+        return _snap_head(snap)
     return (
         _membership(flags)
         + """
@@ -93,16 +115,26 @@ def head(flags: MapFlags) -> str:
     )
 
 
-def scoped(flags: MapFlags) -> str:
+def scoped(flags: MapFlags, snap: int | None = None) -> str:
     """`head` + the shared identity statements (item stage when song/album rules exist)."""
+    if snap is not None:
+        rest = snapshot_queries.PREFIX.split("), artist_values AS (", 1)[1]
+        return (
+            _SNAP_HEAD.replace("@G@", str(int(snap)))
+            + "), artist_values AS ("
+            + rest.replace("@G@", str(int(snap)))
+        )
     full = common_text(flags)
     return head(flags) + ", names AS (" + full.split("), names AS (", 1)[1]
 
 
-def params(genre: str, flags: MapFlags, tz: str = "UTC", minutes: bool = False) -> dict[str, Any]:
+def params(
+    genre: str, flags: MapFlags, tz: str = "UTC", minutes: bool = False, snap: int | None = None
+) -> dict[str, Any]:
     return {
         "genre": genre,
         "flags": flags,
+        "snap": snap,
         "members": None,
         "from_date": FROM_DATE,
         "to_date": TO_DATE,
@@ -123,7 +155,11 @@ def genre_label(c: Connection, genre: str) -> str | None:
 def total(c: Connection, p: dict[str, Any]) -> int:
     return int(
         c.execute(
-            text(head(p["flags"]) + " SELECT coalesce(round(sum(w)),0)::bigint FROM selected"), p
+            text(
+                head(p["flags"], p.get("snap"))
+                + " SELECT coalesce(round(sum(w)),0)::bigint FROM selected"
+            ),
+            p,
         ).scalar_one()
     )
 
@@ -133,8 +169,12 @@ def tracks(
 ) -> list[dict[str, Any]]:
     rows = c.execute(
         text(
-            scoped(p["flags"])
-            + TRACK_RANKING
+            scoped(p["flags"], p.get("snap"))
+            + (
+                snapshot_queries.TRACK_RANKING.replace("@G@", str(int(p["snap"])))
+                if p.get("snap") is not None
+                else TRACK_RANKING
+            )
             + """
  , totals AS (
    SELECT key, min(label) AS label, round(sum(weight))::bigint AS listens
@@ -207,7 +247,7 @@ def artists(
     """`after` = (tier, listens, votes, label, key) of the last row served."""
     a = after or (None, 0, 0, "", "")
     rows = c.execute(
-        text(scoped(p["flags"]) + _ARTISTS_TAIL + " LIMIT :limit"),
+        text(scoped(p["flags"], p.get("snap")) + _ARTISTS_TAIL + " LIMIT :limit"),
         {
             **p,
             "mapped": bool(p["flags"].artist),
@@ -226,7 +266,8 @@ def heatmap_years(c: Connection, p: dict[str, Any]) -> list[int]:
     return list(
         c.execute(
             text(
-                head(p["flags"]) + " SELECT DISTINCT extract(year FROM day)::int AS y "
+                head(p["flags"], p.get("snap"))
+                + " SELECT DISTINCT extract(year FROM day)::int AS y "
                 "FROM selected ORDER BY y"
             ),
             p,
@@ -237,7 +278,8 @@ def heatmap_years(c: Connection, p: dict[str, Any]) -> list[int]:
 def heatmap_cells(c: Connection, p: dict[str, Any], year: int) -> list[dict[str, Any]]:
     rows = c.execute(
         text(
-            head(p["flags"]) + " SELECT day, round(sum(w))::bigint AS listens FROM selected "
+            head(p["flags"], p.get("snap"))
+            + " SELECT day, round(sum(w))::bigint AS listens FROM selected "
             "WHERE extract(year FROM day)=:year GROUP BY day ORDER BY day"
         ),
         {**p, "year": year},
@@ -250,5 +292,5 @@ def recent(
 ) -> list[dict[str, Any]]:
     """Newest counted plays (one row per play), via the artist feed's page/credit projection."""
     return artist_queries.recent(
-        c, p, limit, after, prefix=head(p["flags"]), canon=bool(p["flags"].artist)
+        c, p, limit, after, prefix=head(p["flags"], p.get("snap")), canon=bool(p["flags"].artist)
     )

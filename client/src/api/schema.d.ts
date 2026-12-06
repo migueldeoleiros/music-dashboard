@@ -950,6 +950,7 @@ export interface components {
             key: string;
             /** Label */
             label: string;
+            snapshot?: components["schemas"]["SnapshotInfo"] | null;
             /** Total Listens */
             total_listens: number;
         };
@@ -2353,6 +2354,8 @@ export interface operations {
             query?: {
                 /** @description Count listens or minutes */
                 metric?: "listens" | "minutes";
+                /** @description Statistics snapshot id to pin; 410 if retired or unknown */
+                snapshot?: number | null;
             };
             header?: never;
             path: {
@@ -2398,6 +2401,15 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorResponse"];
                 };
             };
+            /** @description Gone */
+            410: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
             /** @description Service Unavailable */
             503: {
                 headers: {
@@ -2416,6 +2428,8 @@ export interface operations {
                 tz?: string;
                 /** @description Count listens or minutes */
                 metric?: "listens" | "minutes";
+                /** @description Statistics snapshot id to pin; 410 if retired or unknown */
+                snapshot?: number | null;
             };
             header?: never;
             path: {
@@ -2461,6 +2475,15 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorResponse"];
                 };
             };
+            /** @description Gone */
+            410: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
             /** @description Service Unavailable */
             503: {
                 headers: {
@@ -2479,6 +2502,8 @@ export interface operations {
                 cursor?: string | null;
                 /** @description Count listens or minutes */
                 metric?: "listens" | "minutes";
+                /** @description Statistics snapshot id to pin; 410 if retired or unknown */
+                snapshot?: number | null;
             };
             header?: never;
             path: {
@@ -2524,6 +2549,15 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorResponse"];
                 };
             };
+            /** @description Gone */
+            410: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
             /** @description Service Unavailable */
             503: {
                 headers: {
@@ -2542,6 +2576,8 @@ export interface operations {
                 cursor?: string | null;
                 /** @description Count listens or minutes */
                 metric?: "listens" | "minutes";
+                /** @description Statistics snapshot id to pin; 410 if retired or unknown */
+                snapshot?: number | null;
             };
             header?: never;
             path: {
@@ -2587,6 +2623,15 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorResponse"];
                 };
             };
+            /** @description Gone */
+            410: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
             /** @description Service Unavailable */
             503: {
                 headers: {
@@ -2603,6 +2648,8 @@ export interface operations {
             query?: {
                 limit?: number;
                 cursor?: string | null;
+                /** @description Statistics snapshot id to pin; 410 if retired or unknown */
+                snapshot?: number | null;
             };
             header?: never;
             path: {
@@ -2641,6 +2688,15 @@ export interface operations {
             };
             /** @description Conflict */
             409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Gone */
+            410: {
                 headers: {
                     [name: string]: unknown;
                 };
