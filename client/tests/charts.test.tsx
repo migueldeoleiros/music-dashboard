@@ -747,3 +747,77 @@ describe('lifecycle', () => {
     expect(h.charts[0].dispose).toHaveBeenCalled()
   })
 })
+
+describe('genre links in charts', () => {
+  const G1 = '11111111-2222-4333-8444-555555555555'
+  const G2 = '99999999-2222-4333-8444-555555555555'
+  const slices = [
+    { key: G1, label: 'Rock', listens: 3, share: 0.4, is_other: false },
+    { key: G2, label: 'Rock', listens: 2, share: 0.3, is_other: false }, // duplicate label, different genre
+    { key: 'other', label: 'Other', listens: 1, share: 0.1, is_other: true },
+    { key: 'name:custom', label: 'Custom', listens: 1, share: 0.1, is_other: false }, // not an MBID: never linked
+    { key: 'other', label: 'Other', listens: 1, share: 0.1, is_other: false }, // real genre sharing the synthetic key/label
+  ]
+  const pie = (dimension: string) => ({ ...base, range, dimension, slices })
+  const clicked = (p: AnyOpt) => { window.history.replaceState(null, '', '/'); h.handlers.click(p); return window.location.pathname }
+  const names = () => lastOption().series[0].data.map((d: AnyOpt) => d.name as string)
+
+  it('pie: native link list for linkable genres only, duplicate labels keep their own targets', () => {
+    render(<PieChart data={pie('genres') as never} />)
+    const links = screen.getAllByRole('link')
+    expect(links.map((a) => a.getAttribute('href'))).toEqual([`/genres/${G1}`, `/genres/${G2}`])
+    expect(screen.getByRole('navigation', { name: 'Open a genre page' })).toBeTruthy()
+  })
+
+  it('pie: clicking a slice navigates by key; synthetic Other and non-MBID never navigate', () => {
+    render(<PieChart data={pie('genres') as never} />)
+    const [first, second, synthetic, custom] = names()
+    expect(clicked({ name: first })).toBe(`/genres/${G1}`)
+    expect(clicked({ name: second })).toBe(`/genres/${G2}`)
+    expect(clicked({ name: synthetic })).toBe('/')
+    expect(clicked({ name: custom })).toBe('/')
+    expect(clicked({ name: 'Other' })).toBe('/') // label alone never matches
+  })
+
+  it('pie: artists dimension has no genre links or navigation', () => {
+    render(<PieChart data={pie('artists') as never} />)
+    expect(screen.queryAllByRole('link')).toHaveLength(0)
+    expect(h.handlers.click === undefined || clicked({ name: names()[0] }) === '/').toBe(true)
+  })
+
+  it('pie: a real genre named Other (MBID key) links while the synthetic slice does not', () => {
+    const data = { ...base, range, dimension: 'genres', slices: [
+      { key: G1, label: 'Other', listens: 3, share: 0.6, is_other: false },
+      { key: G1, label: 'Other', listens: 2, share: 0.4, is_other: true },
+    ] }
+    render(<PieChart data={data as never} />)
+    expect(screen.getAllByRole('link').map((a) => a.getAttribute('href'))).toEqual([`/genres/${G1}`])
+    const [real, synthetic] = names()
+    expect(clicked({ name: real })).toBe(`/genres/${G1}`)
+    expect(clicked({ name: synthetic })).toBe('/')
+  })
+
+  it('evolution: series click navigates by series name; Other never; link list mirrors it', () => {
+    const data = {
+      ...base, range, dimension: 'genres', bucket_unit: 'week',
+      buckets: [{ start: '2026-01-05', end: '2026-01-12', partial: false }, { start: '2026-01-12', end: '2026-01-19', partial: false }],
+      series: [
+        { key: G1, label: 'Rock', is_other: false, values: [1, 2] },
+        { key: G2, label: 'Rock', is_other: false, values: [1, 1] },
+        { key: 'other', label: 'Other', is_other: true, values: [1, 1] },
+      ],
+    }
+    render(<EvolutionChart data={data as never} />)
+    const [a, b, o] = lastOption().series.map((s: AnyOpt) => s.name as string)
+    expect(clicked({ seriesName: a, name: '1' })).toBe(`/genres/${G1}`)
+    expect(clicked({ seriesName: b })).toBe(`/genres/${G2}`)
+    expect(clicked({ seriesName: o })).toBe('/')
+    expect(screen.getAllByRole('link')).toHaveLength(2)
+  })
+
+  it('evolution: artists dimension has no links', () => {
+    const data = { ...base, range, dimension: 'artists', bucket_unit: 'week', buckets: [{ start: '2026-01-05', end: '2026-01-12', partial: false }], series: [{ key: G1, label: 'A', is_other: false, values: [1] }] }
+    render(<EvolutionChart data={data as never} />)
+    expect(screen.queryAllByRole('link')).toHaveLength(0)
+  })
+})
