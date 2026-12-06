@@ -468,7 +468,11 @@ main() {
   local out
   out=$(portainer read "$LIVE_COMPOSE" 2>&1 || true)
   printf '%s\n' "$out"
-  if [[ $(portainer_field "$out" status) != 1 ]]; then die "Portainer stack is not at status 1"; fi
+  if [[ $(portainer_field "$out" status) != 1 ]]; then
+    if ((ALLOW_DRIFT)); then log "warning: Portainer stack status is not 1 (--allow-stack-drift); the PUT should reset it"; else
+      die "Portainer stack is not at status 1 (pass --allow-stack-drift after checking it)"
+    fi
+  fi
   if [[ $out != *compose_matches=True* ]]; then
     if ((ALLOW_DRIFT)); then log "warning: stack differs from the NAS compose.yaml (--allow-stack-drift)"; else
       die "Portainer stack differs from the NAS compose.yaml; reconcile first or pass --allow-stack-drift"
