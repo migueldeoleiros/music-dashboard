@@ -201,3 +201,34 @@ it('metric change discards the old cursor: Load more continues the new metric wi
   expect(seen).not.toContainEqual(['minutes', 'c-listens'])
   setMetric('listens')
 })
+
+const recent = (title: string, next_cursor: string | null = null) => json({ genre_key: GENRE_KEY, items: [{ title, artists: [{ key: A1, label: 'Slowdive' }], album: null, image_url: null }], next_cursor, generation: 'g1' })
+
+it('recent songs: panel after the rankings, paginated with its own cursor', async () => {
+  stub({ recent: url => url.searchParams.get('cursor') === 'r1' ? recent('Souvlaki Space Station') : recent('When the Sun Hits', 'r1') })
+  wrap(<GenrePage genreKey={GENRE_KEY} />)
+  expect(await screen.findByText('When the Sun Hits')).toBeTruthy()
+  const titles = screen.getAllByRole('heading', { level: 2 }).map(heading => heading.textContent)
+  expect(titles).toEqual(['Daily listening', 'Top artists', 'Top songs', 'Recent songs'])
+  const recentUrl = urls.find(url => url.pathname === `/api/genres/${GENRE_KEY}/recent`)!
+  expect(recentUrl.searchParams.get('limit')).toBe('50')
+  fireEvent.click(screen.getAllByRole('button', { name: 'Load more' }).at(-1)!)
+  expect(await screen.findByText('Souvlaki Space Station')).toBeTruthy()
+  expect(screen.getByText('When the Sun Hits')).toBeTruthy()
+})
+
+it('recent songs: empty state', async () => {
+  stub()
+  wrap(<GenrePage genreKey={GENRE_KEY} />)
+  expect(await screen.findByText('No recent songs yet.')).toBeTruthy()
+})
+
+it('recent songs: 503 (feeds disabled) stays inside the panel, the rest of the page works', async () => {
+  stub({ recent: () => json({}, 503), tracks: () => json(tracksPage([track('t1', 'Alison', 5)])) })
+  wrap(<GenrePage genreKey={GENRE_KEY} />)
+  const alert = await screen.findByRole('alert')
+  expect(alert.textContent).toContain('currently unavailable')
+  expect(within(alert.closest('section') as HTMLElement).queryByText('No recent songs yet.')).toBeNull()
+  expect(screen.getByRole('heading', { name: 'Shoegaze', level: 1 })).toBeTruthy()
+  expect(await screen.findByText('Alison')).toBeTruthy()
+})

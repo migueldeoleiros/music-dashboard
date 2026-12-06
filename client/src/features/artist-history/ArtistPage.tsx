@@ -1,19 +1,19 @@
 import { useEffect, useRef, useState } from 'react'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import type { components } from '../../api/schema'
-import { artistApi, fetchHistoryJson, HistoryApiError, type ArtistRankingPage, type ArtistSummary, type PublicSong } from '../../api/history'
+import { artistApi, fetchHistoryJson, HistoryApiError, type ArtistRankingPage, type ArtistSummary } from '../../api/history'
 import { ActionMenu, EntityImage, FloatingNav, Panel } from '../../components/ui'
 import { ytMusicSearchUrl } from '../../components/ui/ytMusic'
 import { bumpDataEpoch, useDataEpoch } from '../../app/dataEpoch'
 import { artistHref, replaceRoute } from '../../app/navigation'
 import type { MergeResult } from '../../api/merge'
 import { MergeDialog } from '../merge/MergeDialog'
-import { SongRow } from '../../components/ui/SongRow'
 import { RankingList } from '../dashboard/RankingList'
 import { useNotify } from '../../components/ui/Notice'
 import { GenreLinks } from '../genre-history/GenreLinks'
+import { RecentSongs } from './RecentSongs'
 import { RollingHeatmap } from './RollingHeatmap'
-import { FeedError, FeedSkeleton, LoadMore, useRestartNotice } from './FeedParts'
+import { FeedError, useRestartNotice } from './FeedParts'
 import { RankingSkeleton } from '../dashboard/ChartSkeleton'
 import { usePagedFeed } from './usePagedFeed'
 import { formatMetric, metricParams, useMetric, type Metric } from '../../app/metric'
@@ -29,19 +29,6 @@ function Rankings({ artistKey, dimension }: { artistKey: string; dimension: 'alb
     {!feed.loading && !feed.error && <RankingList data={data} excludeArtistKey={artistKey} />}
     {feed.loading && <RankingSkeleton label={`Top ${dimension}`} />}
     <FeedError error={feed.error} retry={feed.retry} />
-  </Panel>
-}
-
-function Recent({ artistKey }: { artistKey: string }) {
-  const feed = usePagedFeed<PublicSong>(`${artistApi(artistKey)}/recent?limit=50`)
-  useRestartNotice(feed.restarted, 'Listening data changed. Recent songs reloaded.')
-  const items = feed.pages.flatMap(page => page.items)
-  return <Panel title="Recent songs">
-    {feed.loading && !items.length && <FeedSkeleton />}
-    <ol className="entity-list" data-item-list="" tabIndex={-1}>{items.map((song, index) => <SongRow key={index} song={song} excludeArtistKey={artistKey} />)}</ol>
-    {!feed.loading && !feed.error && !items.length && <p className="entity-empty">No recent songs yet.</p>}
-    <FeedError error={feed.error} retry={feed.retry} />
-    <LoadMore {...feed} onLoad={feed.loadMore} skeleton={items.length > 0} />
   </Panel>
 }
 
@@ -103,7 +90,7 @@ export function ArtistPage({ artistKey }: { artistKey: string }) {
         <Rankings key={`tracks-${canonicalKey}`} artistKey={canonicalKey} dimension="tracks" />
         <Rankings key={`albums-${canonicalKey}`} artistKey={canonicalKey} dimension="albums" />
       </div>
-      <Recent key={`recent-${canonicalKey}`} artistKey={canonicalKey} />
+      <RecentSongs key={`recent-${canonicalKey}`} api={artistApi(canonicalKey)} excludeArtistKey={canonicalKey} />
       {merging === artist.key && <MergeDialog key={`merge-${artist.key}`} source={{ key: artist.key, label: artist.label }} onClose={() => setMerging(null)} onMerged={onMerged} />}
     </>}
   </main>
