@@ -105,15 +105,6 @@ function genreClick(items: Linkable[], dimension: string) {
   }
 }
 
-/** Keyboard/screen-reader equivalent of chart clicks: real anchors, visible once focused (same pattern as the map picker). */
-function GenreLinkList({ items, dimension }: { items: Linkable[]; dimension: string }) {
-  const links = linkable(items, dimension)
-  if (!links.length) return null
-  return <nav className="genre-links" aria-label="Open a genre page">
-    {links.map(item => <a key={seriesId(item)} href={genreHref(item.key)}>{item.label}</a>)}
-  </nav>
-}
-
 // ---------- Evolution ----------
 export function EvolutionChart({ data }: { data: EvolutionResponse }) {
   const { buckets, series, bucket_unit: unit, dimension } = data
@@ -142,7 +133,6 @@ export function EvolutionChart({ data }: { data: EvolutionResponse }) {
       build={build}
       onPointer={onPointer}
       onClick={dimension === 'genres' ? onClick : undefined}
-      legend={<GenreLinkList items={series} dimension={dimension} />}
       note={
         partial
           ? `The final ${unit} bucket (${partial.start} → ${partial.end}) is incomplete, so its values may be lower than complete buckets; compare it with them cautiously.`
@@ -193,7 +183,6 @@ export function PieChart({ data }: { data: PieResponse }) {
       narrowHeight={pieNarrowHeight(slices.length)}
       build={build}
       onClick={dimension === 'genres' ? onClick : undefined}
-      legend={<GenreLinkList items={slices} dimension={dimension} />}
       table={
         <table>
           <caption className="sr-only">Share of {dimension}</caption>
