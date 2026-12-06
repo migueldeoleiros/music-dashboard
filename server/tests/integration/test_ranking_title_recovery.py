@@ -201,6 +201,25 @@ def test_explicit_label_and_ties_preserved_in_mixed_bucket(env):
     assert list(items)[1:] == [min(RG2, REL2)] and items[min(RG2, REL2)]["listens"] == 2
 
 
+def test_album_label_is_dominant_spelling_not_alphabetical_min(env):
+    """A title carried by one song (a mislabeled listen) must not rename the whole album."""
+    q, w = env
+    with w.begin() as c:
+        for song in ("One", "Two", "Three", "Two", "One"):
+            listen(c, album="Zebra Album", rel=REL1, track=song)
+        listen(c, album="Aardvark", rel=REL1, track="One")  # sorts first, one song
+        # equal support (1 song, 1 listen each): deterministic alphabetical tie-break
+        listen(c, album="Beta", rel=REL3, track="Solo")
+        listen(c, album="Alpha", rel=REL3, track="Other")
+        bump(c)
+    items, _ = rank(q, "rankings/albums")
+    assert items[REL1]["label"] == "Zebra Album" and items[REL1]["listens"] == 6
+    assert items[REL3]["label"] == "Alpha"
+    # a window holding only the odd listen has nothing else to go on: counts never change
+    only, _ = rank(q, "rankings/albums", start=DAY, end=DAY)
+    assert only[REL1]["listens"] == 6
+
+
 def test_track_title_recovered_from_consistent_recording_history_only(env):
     q, w = env
     with w.begin() as c:

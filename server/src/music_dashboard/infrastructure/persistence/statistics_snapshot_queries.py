@@ -65,12 +65,17 @@ WITH bounds AS (
 )
 """
 
-ALBUM_HEAD = """
+ALBUM_HEAD = (
+    """
 , album_base AS MATERIALIZED (SELECT * FROM album_values),
+"""
+    + legacy.ALBUM_LABEL_PICK
+    + """,
 album_buckets AS (
- SELECT key, bool_or(state<>'missing') AS named,
-        min(label) FILTER (WHERE state<>'missing') AS explicit_label
- FROM album_base WHERE mbid IS NOT NULL GROUP BY key
+ SELECT a.key, a.named, p.label AS explicit_label FROM (
+   SELECT key, bool_or(state<>'missing') AS named
+   FROM album_base WHERE mbid IS NOT NULL GROUP BY key) a
+ LEFT JOIN album_label_pick p ON p.key=a.key
 ), bucket_releases AS MATERIALIZED (
  SELECT DISTINCT v.key, l.release_mbid AS id FROM album_buckets b
  JOIN album_base v ON v.key=b.key JOIN selected l ON l.id=v.id
@@ -90,6 +95,7 @@ album_buckets AS (
   ON e.generation_id=@G@ AND e.kind='release_group' AND e.entity_id=r.id
 )
 """
+)
 TRACK_HEAD = """
 , track_buckets AS (
  SELECT key, bool_or(state<>'missing') AS named,

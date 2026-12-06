@@ -448,6 +448,26 @@ FOLD = """coalesce((SELECT string_agg(coalesce(CAST(:casefold AS jsonb)->>ch, ch
    WITH ORDINALITY AS chars(ch, ord)), '')"""
 
 
+# One label per album bucket (ranking key), shared by the legacy and snapshot readers. Spellings
+# that fold equal pool their votes (shown spelling: min of them, as recovery does). The winning
+# spelling has the most distinct tracks (a title shared by many songs is the album, one carried
+# by a single song is usually that song), then the most listens, then the smallest folded text.
+# Evaluated over the listens in range only: counts never depend on it.
+ALBUM_LABEL_PICK = f"""album_label_raw AS MATERIALIZED (
+ SELECT v.key, v.label, l.track_name FROM album_base v JOIN selected l ON l.id=v.id
+ WHERE v.mbid IS NOT NULL AND v.state<>'missing'
+), album_label_fold AS MATERIALIZED (
+ SELECT name, {FOLD} AS folded FROM (SELECT DISTINCT label AS name FROM album_label_raw) d
+), album_label_votes AS (
+ SELECT r.key, f.folded, min(r.label) AS label, count(DISTINCT r.track_name) AS tracks,
+        count(*) AS n
+ FROM album_label_raw r JOIN album_label_fold f ON f.name=r.label GROUP BY r.key, f.folded
+), album_label_pick AS (
+ SELECT DISTINCT ON (key) key, label FROM album_label_votes
+ ORDER BY key, tracks DESC, n DESC, folded
+)"""
+
+
 def _evidence(p: str, column: str, buckets: str, kind: str | None = None) -> str:
     """Stage CTEs: one indexed probe per distinct id over ALL history (never a listens scan),
     stored history winning per identity and the positive cache only filling the rest."""
@@ -475,11 +495,12 @@ def _evidence(p: str, column: str, buckets: str, kind: str | None = None) -> str
 
 ALBUM_RANKING = f"""
 , album_base AS MATERIALIZED (SELECT * FROM album_values),
+{ALBUM_LABEL_PICK},
 album_buckets AS (
- -- Bucket = ranking key. Buckets with any explicit label keep it (min, as before).
- SELECT key, bool_or(state<>'missing') AS named,
-        min(label) FILTER (WHERE state<>'missing') AS explicit_label
- FROM album_base WHERE mbid IS NOT NULL GROUP BY key
+ SELECT a.key, a.named, p.label AS explicit_label FROM (
+   SELECT key, bool_or(state<>'missing') AS named
+   FROM album_base WHERE mbid IS NOT NULL GROUP BY key) a
+ LEFT JOIN album_label_pick p ON p.key=a.key
 ), bucket_releases AS MATERIALIZED (
  -- Only fully unnamed MBID buckets look anything up; ids are deduplicated.
  SELECT DISTINCT v.key, l.release_mbid AS id FROM album_buckets b
@@ -504,7 +525,7 @@ album_buckets AS (
 ), album_ranking_values AS (
  -- Unresolved albums are dropped HERE, i.e. before rank, LIMIT, Other and the share base.
  SELECT v.id, v.day, v.key,
-   CASE WHEN v.state<>'missing' THEN v.label
+   CASE WHEN v.state<>'missing' THEN coalesce(b.explicit_label, v.label)  -- one label per bucket
         ELSE coalesce(b.explicit_label, r.title) END AS label,
    v.mbid,
    CASE WHEN v.state<>'missing' THEN v.state ELSE 'resolved' END AS state, v.weight

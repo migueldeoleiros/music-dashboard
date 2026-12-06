@@ -621,6 +621,13 @@ def test_empty_map_output_equals_baseline_code_on_same_database(env, api_url, tm
     assert len(changed) == 1 and changed[0]["artists"][0]["label"] == "Daft Punk"
     changed[0]["artists"][0]["key"] = NAME
     changed[0]["image_url"] = IMG
+    # Intended change (album titles): one MBID carrying "Discovery" (2 listens, 2 songs) and
+    # "Different" (1 listen) is now titled by the best-supported spelling, not alphabetically.
+    for name, payload in base.items():
+        if ":rankings/albums:" in name:
+            for item in payload["items"]:
+                if item["key"] == G and item["label"] == "Different":
+                    item["label"] = "Discovery"
     assert base_feed == new_feed  # rows, order, credits, artwork, cursors
     assert base == new
     assert len(base) > 30

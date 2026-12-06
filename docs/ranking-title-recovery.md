@@ -4,7 +4,14 @@
 
 Recovery is label-only and limited to album/track rankings. It does not rewrite listens,
 change album identity, artwork selection, artist credits, counts, total plays, coverage,
-pies, or evolution charts. Explicit selected labels and their existing tie selection win.
+pies, or evolution charts. Explicit selected labels win.
+
+An album bucket with several explicit spellings shows one label, chosen from the listens in the
+requested range. Spellings that fold equal pool their votes (shown: the smallest raw spelling).
+The winner has the most distinct tracks, then the most listens, then the smallest folded text.
+So one mislabeled listen (for example a single's title on an album release ID) cannot rename the
+album, and the result never depends on alphabetical order. Both readers share this SQL
+(`ALBUM_LABEL_PICK`). Track labels still use the smallest explicit spelling.
 
 Blank album buckets use consistent exact release evidence first. Stored titles take
 precedence over cached titles for the same identity; conflicts are not resolved by the
