@@ -17,6 +17,9 @@ export function usePagedFeed<T>(url: string) {
   const seenEpoch = useRef(epoch)
   const ownBump = useRef(-1)
   const run = useCallback(async (reset: boolean) => {
+    // A cursor is only valid for the exact URL (metric, limit, filters) that issued it: a continuation from a
+    // stale closure (held pages belong to another URL) must not replay it. The URL-change effect reloads page 1.
+    if (!reset && current.current.url !== url) return
     if (!reset && request.current) return
     request.current?.abort()
     const controller = new AbortController()
