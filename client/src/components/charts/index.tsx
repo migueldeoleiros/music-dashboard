@@ -18,6 +18,7 @@ import {
   bucketTotals,
   gapBucketAt,
   seriesAtValue,
+  seriesId,
   shareSteps,
   smoothedSeries,
   pieNarrowHeight,
@@ -29,6 +30,7 @@ import { EVOLUTION_HEIGHT, HEATMAP_COLUMN, HEATMAP_GUTTER, HEATMAP_HEIGHT, MAP_H
 import { useECharts, type ChartHandle, type ChartSize, type Opt } from './useECharts'
 import type { ChartTheme } from './theme'
 import { formatMetric, useMetric } from '../../app/metric'
+import { genreHref, isGenreKey, navigate } from '../../app/navigation'
 
 export { stableColor } from './stableColor'
 
@@ -53,7 +55,7 @@ function Frame(props: {
   legend?: ReactNode
   table: ReactNode
   register?: () => void
-  onClick?: (p: { componentType?: string; name?: string; data?: unknown }) => void
+  onClick?: (p: { componentType?: string; name?: string; seriesName?: string; data?: unknown }) => void
   onPointer?: (chart: EChartsType, pos: { x: number; y: number } | null) => void
 }) {
   const ref = useECharts(props.build, { register: props.register, onClick: props.onClick, onPointer: props.onPointer }, props.handleRef)
@@ -88,6 +90,29 @@ function Frame(props: {
   )
 }
 
+// ---------- Genre links ----------
+type Linkable = { key: string; label: string; is_other: boolean }
+// Matched by structure (is_other + MBID key), never by label: a real genre called "Other" links, the synthetic one never does.
+const linkable = (items: Linkable[], dimension: string) => dimension === 'genres' ? items.filter(item => !item.is_other && isGenreKey(item.key)) : []
+
+/** Click target lookup for chart events: `name` is the unique seriesId (`key:<key>` / `other:<key>`). */
+function genreClick(items: Linkable[], dimension: string) {
+  const targets = new Map(linkable(items, dimension).map(item => [seriesId(item), item.key]))
+  return (p: { name?: string; seriesName?: string }) => {
+    const key = targets.get(p.seriesName ?? p.name ?? '')
+    if (key) navigate(genreHref(key))
+  }
+}
+
+/** Keyboard/screen-reader equivalent of chart clicks: real anchors, visible once focused (same pattern as the map picker). */
+function GenreLinkList({ items, dimension }: { items: Linkable[]; dimension: string }) {
+  const links = linkable(items, dimension)
+  if (!links.length) return null
+  return <nav className="map-picker genre-links" aria-label="Open a genre page">
+    {links.map(item => <a key={seriesId(item)} href={genreHref(item.key)}>{item.label}</a>)}
+  </nav>
+}
+
 // ---------- Evolution ----------
 export function EvolutionChart({ data }: { data: EvolutionResponse }) {
   const { buckets, series, bucket_unit: unit, dimension } = data
@@ -106,6 +131,7 @@ export function EvolutionChart({ data }: { data: EvolutionResponse }) {
     hover.current = hit ?? (gap === null ? null : `${GAP_PREFIX}${gap}`)
   }, [shares, totals, buckets.length])
   const partial = partialIdx >= 0 ? buckets[partialIdx] : null
+  const onClick = useMemo(() => genreClick(series, dimension), [series, dimension])
   return (
     <Frame
       label={`Evolution of ${dimension}, ${series.length} series per ${unit}`}
@@ -114,6 +140,8 @@ export function EvolutionChart({ data }: { data: EvolutionResponse }) {
       narrowHeight={evolutionNarrowHeight(series.length)}
       build={build}
       onPointer={onPointer}
+      onClick={dimension === 'genres' ? onClick : undefined}
+      legend={<GenreLinkList items={series} dimension={dimension} />}
       note={
         partial
           ? `The final ${unit} bucket (${partial.start} → ${partial.end}) is incomplete, so its values may be lower than complete buckets; compare it with them cautiously.`
@@ -155,6 +183,7 @@ export function EvolutionChart({ data }: { data: EvolutionResponse }) {
 export function PieChart({ data }: { data: PieResponse }) {
   const { slices, dimension } = data
   const build = useMemo(() => (t: ChartTheme, size?: { width: number; height: number }) => buildPieOption(data, t, size), [data])
+  const onClick = useMemo(() => genreClick(slices, dimension), [slices, dimension])
   return (
     <Frame
       label={`Share of ${dimension}`}
@@ -162,6 +191,8 @@ export function PieChart({ data }: { data: PieResponse }) {
       height={PIE_HEIGHT}
       narrowHeight={pieNarrowHeight(slices.length)}
       build={build}
+      onClick={dimension === 'genres' ? onClick : undefined}
+      legend={<GenreLinkList items={slices} dimension={dimension} />}
       table={
         <table>
           <caption className="sr-only">Share of {dimension}</caption>

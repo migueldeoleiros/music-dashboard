@@ -1,3 +1,4 @@
+import { GenreLinks } from '../genre-history/GenreLinks'
 import type { ItemMergeCandidate, ItemMergeIdentity } from '../../api/itemMerge'
 import type { MergeCandidate, MergeIdentity } from '../../api/merge'
 
@@ -10,8 +11,8 @@ function years(first: number | null, last: number | null): string | null {
 
 type Identity = MergeCandidate | MergeIdentity | ItemMergeCandidate | ItemMergeIdentity
 
-/** Disambiguating facts for one identity (candidate or preview side). Plain text rows, no inference. `plays={false}` omits the play count (confirm step shows one combined line). */
-export function IdentityDetails({ identity, plays = true }: { identity: Identity; plays?: boolean }) {
+/** Disambiguating facts for one identity (candidate or preview side). Plain text rows, no inference. `links={false}` renders genres as text (candidate rows live inside a button). `plays={false}` omits the play count (confirm step shows one combined line). */
+export function IdentityDetails({ identity, plays = true, links = true }: { identity: Identity; plays?: boolean; links?: boolean }) {
   if ('track_count' in identity) return <ItemDetails identity={identity} plays={plays} />
   const alias = 'matched_alias' in identity ? identity.matched_alias : null
   const members = 'members' in identity ? identity.members.filter(member => member.key !== identity.key) : []
@@ -21,7 +22,7 @@ export function IdentityDetails({ identity, plays = true }: { identity: Identity
     {identity.mbid && <span className="merge-mbid">MBID <code>{identity.mbid}</code></span>}
     {alias && <span>Matched alias “{alias}”</span>}
     {identity.alternate_labels.length > 0 && <span>Also credited as {identity.alternate_labels.map(label => `“${label}”`).join(', ')}</span>}
-    {(identity.country || identity.genres.length > 0) && <span>{[identity.country, identity.genres.join(', ')].filter(Boolean).join(' · ')}</span>}
+    {(identity.country || identity.genres.length > 0) && <span>{identity.country}{identity.country && identity.genres.length > 0 && ' · '}<GenreLinks refs={links ? identity.genre_refs : undefined} names={identity.genres} separator=", " /></span>}
     {identity.sample_albums.length > 0 && <span>Albums: {identity.sample_albums.join(', ')}</span>}
     {identity.group_size > 1 && <span>Includes {identity.group_size} merged identities</span>}
     {members.length > 0 && <span>Already merged: {members.map(member => member.label).join(', ')}</span>}

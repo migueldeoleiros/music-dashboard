@@ -5,7 +5,7 @@ import { readTheme, type ChartTheme } from './theme'
 
 export type Opt = Parameters<ReturnType<typeof echarts.init>['setOption']>[0]
 type Chart = ReturnType<typeof echarts.init>
-type ClickParams = { componentType?: string; name?: string; data?: unknown }
+type ClickParams = { componentType?: string; name?: string; seriesName?: string; data?: unknown }
 
 /** Imperative view controls for charts with a pannable geo (the country map). */
 export type ChartSize = { width: number; height: number }
