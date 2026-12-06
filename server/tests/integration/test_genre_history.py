@@ -279,3 +279,41 @@ def test_name_only_member_of_tagged_group_counts_through_group_metadata(world):
     after = g.summary(N["rock"]).total_listens
     assert after == before + 1 == dash(q, False)[N["rock"]]  # Hal's play takes Ann's tags
     assert N["a1"] in {a.key for a in all_pages(g.artists, N["rock"], limit=50)}
+
+
+def test_recent_counted_plays_newest_first_paged_and_private(world, monkeypatch):
+    g, _, _ = world
+    monkeypatch.setattr(ah.settings, "public_event_feeds_enabled", True, raising=False)
+    page = g.recent(N["rock"], limit=10)
+    # Rock plays only (the Jazz-shadowed L5/L8/L9 are absent), one row per play, newest first.
+    assert [i.title for i in page.items] == ["Fall", "Duet", "Eight", "Art", "Duet"]
+    assert len(page.items) == g.summary(N["rock"]).total_listens and page.next_cursor is None
+    body = page.model_dump_json()
+    assert "2026" not in body and "listened" not in body and 'id"' not in body
+    paged, cursor = [], None
+    while True:
+        part = g.recent(N["rock"], limit=2, cursor=cursor)
+        paged += part.items
+        cursor = part.next_cursor
+        if not cursor:
+            break
+    assert paged == page.items
+    assert [i.title for i in g.recent(N["jazz"], limit=10).items].count("Shadow") == 1
+    first = g.recent(N["rock"], limit=1)
+    with pytest.raises(HTTPException) as e:
+        g.recent(N["jazz"], limit=1, cursor=first.next_cursor)
+    assert e.value.status_code == 409
+    assert g.recent(N["empty"]).items == []
+
+
+def test_recent_gate_and_errors(world, monkeypatch):
+    g, _, _ = world
+    monkeypatch.setattr(ah.settings, "public_event_feeds_enabled", False, raising=False)
+    with pytest.raises(HTTPException) as e:
+        g.recent(N["rock"])
+    assert e.value.status_code == 503
+    monkeypatch.setattr(ah.settings, "public_event_feeds_enabled", True, raising=False)
+    for key, code in (("nope", 400), (str(uuid.uuid4()), 404)):
+        with pytest.raises(HTTPException) as e:
+            g.recent(key)
+        assert e.value.status_code == code

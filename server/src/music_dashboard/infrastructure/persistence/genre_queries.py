@@ -13,6 +13,7 @@ from typing import Any
 
 from sqlalchemy import Connection, text
 
+from music_dashboard.infrastructure.persistence import artist_queries
 from music_dashboard.infrastructure.persistence.identity_map import MapFlags
 from music_dashboard.infrastructure.persistence.statistics_queries import (
     _CRED_L,
@@ -242,3 +243,12 @@ def heatmap_cells(c: Connection, p: dict[str, Any], year: int) -> list[dict[str,
         {**p, "year": year},
     ).mappings()
     return [dict(r) for r in rows]
+
+
+def recent(
+    c: Connection, p: dict[str, Any], limit: int, after: tuple[str, int] | None
+) -> list[dict[str, Any]]:
+    """Newest counted plays (one row per play), via the artist feed's page/credit projection."""
+    return artist_queries.recent(
+        c, p, limit, after, prefix=head(p["flags"]), canon=bool(p["flags"].artist)
+    )
