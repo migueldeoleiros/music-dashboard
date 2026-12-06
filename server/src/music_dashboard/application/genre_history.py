@@ -2,12 +2,14 @@
 
 from __future__ import annotations
 
+from collections.abc import Iterator
+from contextlib import contextmanager
 from typing import Any
 from uuid import UUID
 from zoneinfo import ZoneInfo
 
 from fastapi import HTTPException
-from sqlalchemy import Connection, Engine
+from sqlalchemy import Connection, Engine, text
 
 from music_dashboard.application.artist_history import ArtistHistory, cursor_store
 from music_dashboard.infrastructure.persistence import genre_queries as queries
@@ -43,13 +45,23 @@ class GenreHistory:
     def __init__(self, engine: Engine | None = None) -> None:
         self._base = ArtistHistory(engine)  # shared read-only snapshot, fixture and 503 policy
 
-    def _snapshot(self) -> Any:
-        return self._base._snapshot()
+    @contextmanager
+    def _snapshot(self) -> Iterator[Any]:
+        try:
+            with self._base._snapshot() as snap:
+                yield snap
+        except HTTPException as e:
+            if e.status_code == 503:
+                raise HTTPException(503, "Genre data unavailable") from None
+            raise
 
     @staticmethod
     def _params(
         c: Connection, key: str, tz: str = "UTC", minutes: bool = False
     ) -> tuple[dict[str, Any], str]:
+        # The shared CTEs are estimated far too small (no stats on CTEs), which picks nested
+        # loops over thousands of rows; hash joins stay fast at any size. This transaction only.
+        c.execute(text("SELECT set_config('enable_nestloop','off',true)"))
         label = queries.genre_label(c, key)
         if label is None:
             raise HTTPException(404, "Genre not found")

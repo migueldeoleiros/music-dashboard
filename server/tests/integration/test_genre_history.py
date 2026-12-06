@@ -221,7 +221,7 @@ def test_fixture_mode_unavailable(monkeypatch):
     monkeypatch.setattr(ah.settings, "fixture_mode", True)
     with pytest.raises(HTTPException) as e:
         GenreHistory().summary(N["rock"])
-    assert e.value.status_code == 503
+    assert e.value.status_code == 503 and e.value.detail == "Genre data unavailable"
 
 
 def test_merged_credits_collapse_to_canonical_key_and_keep_parity(world):
