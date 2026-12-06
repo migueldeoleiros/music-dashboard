@@ -766,7 +766,9 @@ describe('genre links in charts', () => {
     render(<PieChart data={pie('genres') as never} />)
     const links = screen.getAllByRole('link')
     expect(links.map((a) => a.getAttribute('href'))).toEqual([`/genres/${G1}`, `/genres/${G2}`])
-    expect(screen.getByRole('navigation', { name: 'Open a genre page' })).toBeTruthy()
+    const nav = screen.getByRole('navigation', { name: 'Open a genre page' })
+    expect(nav.className).toBe('genre-links') // plain visible row, not the visually hidden map picker
+    expect(nav.closest('.chart-stage')).toBeNull() // sits below the canvas, never overlapping it
   })
 
   it('pie: clicking a slice navigates by key; synthetic Other and non-MBID never navigate', () => {

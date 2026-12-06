@@ -108,7 +108,7 @@ function genreClick(items: Linkable[], dimension: string) {
 function GenreLinkList({ items, dimension }: { items: Linkable[]; dimension: string }) {
   const links = linkable(items, dimension)
   if (!links.length) return null
-  return <nav className="map-picker genre-links" aria-label="Open a genre page">
+  return <nav className="genre-links" aria-label="Open a genre page">
     {links.map(item => <a key={seriesId(item)} href={genreHref(item.key)}>{item.label}</a>)}
   </nav>
 }
