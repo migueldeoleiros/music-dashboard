@@ -131,7 +131,7 @@ class ArtistHistory:
                 self.engine = create_db_engine(settings.database_url)
             with self.engine.connect().execution_options(isolation_level="REPEATABLE READ") as c:
                 c.execute(text("SET TRANSACTION READ ONLY"))
-                c.execute(text("SELECT set_config('statement_timeout','5000',true)"))
+                c.execute(text("SELECT set_config('statement_timeout','10000',true)"))
                 # JIT adds ~1s compile to these large plans; row counts are small.
                 c.execute(text("SELECT set_config('jit','off',true)"))
                 row = c.execute(

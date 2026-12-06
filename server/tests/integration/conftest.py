@@ -36,7 +36,7 @@ def _ensure_role(conn, role, url):
     verb = "ALTER" if exists else "CREATE"
     conn.execute(text(f"{verb} ROLE {role} LOGIN PASSWORD '{pw.replace(chr(39), chr(39) * 2)}'"))
     if role == "music_api":  # mirror deploy/init-db.sh settings
-        conn.execute(text("ALTER ROLE music_api SET statement_timeout = '5s'"))
+        conn.execute(text("ALTER ROLE music_api SET statement_timeout = '10s'"))
         conn.execute(text("ALTER ROLE music_api SET default_transaction_read_only = on"))
 
 

@@ -918,7 +918,7 @@ def test_role_no_raw_or_sync_tables(stats):
             assert not allowed
     with q.engine.connect() as c:
         assert c.execute(text("SELECT current_user")).scalar_one() == "music_api"
-        assert c.execute(text("SHOW statement_timeout")).scalar_one() == "5s"
+        assert c.execute(text("SHOW statement_timeout")).scalar_one() == "10s"
 
 
 def test_small_random_timezone_range_load(stats, capsys):

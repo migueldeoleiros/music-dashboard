@@ -350,7 +350,7 @@ tests, and removes its container even on failure. It does not read .env or use a
 Tests exercise fresh/two-step upgrades, downgrade/re-upgrade, model/migration parity,
 non-superuser writer migration/seed, timezone data, fixture idempotency and role isolation.
 API write tests explicitly turn off the read-only session default: table grants still deny
-writes. The API timeout test intentionally runs for about five seconds.
+writes. The API timeout test intentionally runs for about ten seconds.
 
 For a manually managed **disposable database only**, set TEST_DATABASE_URL (administrator),
 TEST_API_DATABASE_URL and TEST_WRITER_DATABASE_URL, then run
