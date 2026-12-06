@@ -9,6 +9,7 @@ import { MetricToggle } from '../dashboard/MetricToggle'
 import { RankingList } from '../dashboard/RankingList'
 import { RankingSkeleton } from '../dashboard/ChartSkeleton'
 import { FeedError, LoadMore, useRestartNotice } from '../artist-history/FeedParts'
+import { RecentSongs } from '../artist-history/RecentSongs'
 import { RollingHeatmap } from '../artist-history/RollingHeatmap'
 import { usePagedFeed } from '../artist-history/usePagedFeed'
 import '../../styles/artist-history.css'
@@ -71,6 +72,7 @@ export function GenrePage({ genreKey }: { genreKey: string }) {
         <Feed key={`artists-${genreKey}`} genreKey={genreKey} dimension="artists" />
         <Feed key={`tracks-${genreKey}`} genreKey={genreKey} dimension="tracks" />
       </div>
+      <RecentSongs key={`recent-${genreKey}`} api={genreApi(genreKey)} />
     </>}
   </main>
 }
