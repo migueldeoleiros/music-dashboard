@@ -270,6 +270,14 @@
       "ArtistSummary": {
         "additionalProperties": false,
         "properties": {
+          "genre_refs": {
+            "default": [],
+            "items": {
+              "$ref": "#/components/schemas/GenreRef"
+            },
+            "title": "Genre Refs",
+            "type": "array"
+          },
           "genres": {
             "items": {
               "type": "string"
@@ -715,6 +723,216 @@
           "values"
         ],
         "title": "EvolutionSeries",
+        "type": "object"
+      },
+      "GenreArtistItem": {
+        "additionalProperties": false,
+        "properties": {
+          "image_url": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Image Url"
+          },
+          "key": {
+            "title": "Key",
+            "type": "string"
+          },
+          "label": {
+            "title": "Label",
+            "type": "string"
+          },
+          "listens": {
+            "minimum": 0.0,
+            "title": "Listens",
+            "type": "integer"
+          },
+          "tagged_only": {
+            "title": "Tagged Only",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "key",
+          "label",
+          "listens",
+          "tagged_only"
+        ],
+        "title": "GenreArtistItem",
+        "type": "object"
+      },
+      "GenreArtistsPage": {
+        "additionalProperties": false,
+        "properties": {
+          "generation": {
+            "title": "Generation",
+            "type": "string"
+          },
+          "genre_key": {
+            "title": "Genre Key",
+            "type": "string"
+          },
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/GenreArtistItem"
+            },
+            "title": "Items",
+            "type": "array"
+          },
+          "next_cursor": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Next Cursor"
+          }
+        },
+        "required": [
+          "genre_key",
+          "items",
+          "next_cursor",
+          "generation"
+        ],
+        "title": "GenreArtistsPage",
+        "type": "object"
+      },
+      "GenreHeatmap": {
+        "additionalProperties": false,
+        "properties": {
+          "cells": {
+            "items": {
+              "$ref": "#/components/schemas/HeatmapCell"
+            },
+            "title": "Cells",
+            "type": "array"
+          },
+          "genre_key": {
+            "title": "Genre Key",
+            "type": "string"
+          },
+          "timezone": {
+            "title": "Timezone",
+            "type": "string"
+          },
+          "week_starts_on": {
+            "const": "monday",
+            "default": "monday",
+            "title": "Week Starts On",
+            "type": "string"
+          },
+          "year": {
+            "title": "Year",
+            "type": "integer"
+          },
+          "years": {
+            "items": {
+              "type": "integer"
+            },
+            "title": "Years",
+            "type": "array"
+          }
+        },
+        "required": [
+          "genre_key",
+          "year",
+          "years",
+          "timezone",
+          "cells"
+        ],
+        "title": "GenreHeatmap",
+        "type": "object"
+      },
+      "GenreRef": {
+        "additionalProperties": false,
+        "description": "Stable link target for a recognized genre; `key` is the genre MBID.",
+        "properties": {
+          "key": {
+            "title": "Key",
+            "type": "string"
+          },
+          "label": {
+            "title": "Label",
+            "type": "string"
+          }
+        },
+        "required": [
+          "key",
+          "label"
+        ],
+        "title": "GenreRef",
+        "type": "object"
+      },
+      "GenreSummary": {
+        "additionalProperties": false,
+        "properties": {
+          "key": {
+            "title": "Key",
+            "type": "string"
+          },
+          "label": {
+            "title": "Label",
+            "type": "string"
+          },
+          "total_listens": {
+            "minimum": 0.0,
+            "title": "Total Listens",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "key",
+          "label",
+          "total_listens"
+        ],
+        "title": "GenreSummary",
+        "type": "object"
+      },
+      "GenreTracksPage": {
+        "additionalProperties": false,
+        "properties": {
+          "generation": {
+            "title": "Generation",
+            "type": "string"
+          },
+          "genre_key": {
+            "title": "Genre Key",
+            "type": "string"
+          },
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/ArtistRankedItem"
+            },
+            "title": "Items",
+            "type": "array"
+          },
+          "next_cursor": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Next Cursor"
+          }
+        },
+        "required": [
+          "genre_key",
+          "items",
+          "next_cursor",
+          "generation"
+        ],
+        "title": "GenreTracksPage",
         "type": "object"
       },
       "HealthResponse": {
@@ -1749,6 +1967,14 @@
             ],
             "title": "First Year"
           },
+          "genre_refs": {
+            "default": [],
+            "items": {
+              "$ref": "#/components/schemas/GenreRef"
+            },
+            "title": "Genre Refs",
+            "type": "array"
+          },
           "genres": {
             "items": {
               "type": "string"
@@ -2010,6 +2236,14 @@
               }
             ],
             "title": "First Year"
+          },
+          "genre_refs": {
+            "default": [],
+            "items": {
+              "$ref": "#/components/schemas/GenreRef"
+            },
+            "title": "Genre Refs",
+            "type": "array"
           },
           "genres": {
             "items": {
@@ -4059,6 +4293,445 @@
         "summary": "Get",
         "tags": [
           "statistics"
+        ]
+      }
+    },
+    "/api/genres/{genre_key}": {
+      "get": {
+        "operationId": "genre_summary_api_genres__genre_key__get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "genre_key",
+            "required": true,
+            "schema": {
+              "title": "Genre Key",
+              "type": "string"
+            }
+          },
+          {
+            "description": "Count listens or minutes",
+            "in": "query",
+            "name": "metric",
+            "required": false,
+            "schema": {
+              "default": "listens",
+              "description": "Count listens or minutes",
+              "enum": [
+                "listens",
+                "minutes"
+              ],
+              "title": "Metric",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/GenreSummary"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Bad Request"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Service Unavailable"
+          }
+        },
+        "summary": "Genre Summary",
+        "tags": [
+          "genre-history"
+        ]
+      }
+    },
+    "/api/genres/{genre_key}/heatmap": {
+      "get": {
+        "operationId": "genre_heatmap_api_genres__genre_key__heatmap_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "genre_key",
+            "required": true,
+            "schema": {
+              "title": "Genre Key",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "year",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "maximum": 9999,
+                  "minimum": 1,
+                  "type": "integer"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Year"
+            }
+          },
+          {
+            "in": "query",
+            "name": "tz",
+            "required": false,
+            "schema": {
+              "default": "UTC",
+              "maxLength": 100,
+              "title": "Tz",
+              "type": "string"
+            }
+          },
+          {
+            "description": "Count listens or minutes",
+            "in": "query",
+            "name": "metric",
+            "required": false,
+            "schema": {
+              "default": "listens",
+              "description": "Count listens or minutes",
+              "enum": [
+                "listens",
+                "minutes"
+              ],
+              "title": "Metric",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/GenreHeatmap"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Bad Request"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Service Unavailable"
+          }
+        },
+        "summary": "Genre Heatmap",
+        "tags": [
+          "genre-history"
+        ]
+      }
+    },
+    "/api/genres/{genre_key}/rankings/artists": {
+      "get": {
+        "operationId": "genre_artists_api_genres__genre_key__rankings_artists_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "genre_key",
+            "required": true,
+            "schema": {
+              "title": "Genre Key",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "default": 50,
+              "maximum": 100,
+              "minimum": 1,
+              "title": "Limit",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "cursor",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "maxLength": 256,
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Cursor"
+            }
+          },
+          {
+            "description": "Count listens or minutes",
+            "in": "query",
+            "name": "metric",
+            "required": false,
+            "schema": {
+              "default": "listens",
+              "description": "Count listens or minutes",
+              "enum": [
+                "listens",
+                "minutes"
+              ],
+              "title": "Metric",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/GenreArtistsPage"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Bad Request"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Service Unavailable"
+          }
+        },
+        "summary": "Genre Artists",
+        "tags": [
+          "genre-history"
+        ]
+      }
+    },
+    "/api/genres/{genre_key}/rankings/tracks": {
+      "get": {
+        "operationId": "genre_tracks_api_genres__genre_key__rankings_tracks_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "genre_key",
+            "required": true,
+            "schema": {
+              "title": "Genre Key",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "default": 50,
+              "maximum": 100,
+              "minimum": 1,
+              "title": "Limit",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "cursor",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "maxLength": 256,
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Cursor"
+            }
+          },
+          {
+            "description": "Count listens or minutes",
+            "in": "query",
+            "name": "metric",
+            "required": false,
+            "schema": {
+              "default": "listens",
+              "description": "Count listens or minutes",
+              "enum": [
+                "listens",
+                "minutes"
+              ],
+              "title": "Metric",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/GenreTracksPage"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Bad Request"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Service Unavailable"
+          }
+        },
+        "summary": "Genre Tracks",
+        "tags": [
+          "genre-history"
         ]
       }
     },

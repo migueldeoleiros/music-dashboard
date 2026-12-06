@@ -18,6 +18,13 @@ class ContractModel(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
 
+class GenreRef(ContractModel):
+    """Stable link target for a recognized genre; `key` is the genre MBID."""
+
+    key: str
+    label: str
+
+
 class MergeMember(ContractModel):
     key: str
     label: str
@@ -34,6 +41,7 @@ class MergeCandidate(ContractModel):
     match: MatchClass
     country: str | None
     genres: list[str]
+    genre_refs: list[GenreRef] = []  # same order as `genres`
     sample_albums: list[str]
     first_year: int | None
     last_year: int | None
@@ -50,6 +58,7 @@ class MergeIdentity(ContractModel):
     alternate_labels: list[str]
     country: str | None
     genres: list[str]
+    genre_refs: list[GenreRef] = []  # same order as `genres`
     sample_albums: list[str]
     first_year: int | None
     last_year: int | None

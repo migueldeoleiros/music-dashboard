@@ -177,6 +177,74 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/genres/{genre_key}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Genre Summary */
+        get: operations["genre_summary_api_genres__genre_key__get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/genres/{genre_key}/heatmap": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Genre Heatmap */
+        get: operations["genre_heatmap_api_genres__genre_key__heatmap_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/genres/{genre_key}/rankings/artists": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Genre Artists */
+        get: operations["genre_artists_api_genres__genre_key__rankings_artists_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/genres/{genre_key}/rankings/tracks": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Genre Tracks */
+        get: operations["genre_tracks_api_genres__genre_key__rankings_tracks_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/health": {
         parameters: {
             query?: never;
@@ -604,6 +672,11 @@ export interface components {
         };
         /** ArtistSummary */
         ArtistSummary: {
+            /**
+             * Genre Refs
+             * @default []
+             */
+            genre_refs: components["schemas"]["GenreRef"][];
             /** Genres */
             genres: string[];
             /** Image Url */
@@ -789,6 +862,79 @@ export interface components {
              * @description Zero-filled, one value per bucket; not cumulative
              */
             values: number[];
+        };
+        /** GenreArtistItem */
+        GenreArtistItem: {
+            /** Image Url */
+            image_url?: string | null;
+            /** Key */
+            key: string;
+            /** Label */
+            label: string;
+            /** Listens */
+            listens: number;
+            /** Tagged Only */
+            tagged_only: boolean;
+        };
+        /** GenreArtistsPage */
+        GenreArtistsPage: {
+            /** Generation */
+            generation: string;
+            /** Genre Key */
+            genre_key: string;
+            /** Items */
+            items: components["schemas"]["GenreArtistItem"][];
+            /** Next Cursor */
+            next_cursor: string | null;
+        };
+        /** GenreHeatmap */
+        GenreHeatmap: {
+            /** Cells */
+            cells: components["schemas"]["HeatmapCell"][];
+            /** Genre Key */
+            genre_key: string;
+            /** Timezone */
+            timezone: string;
+            /**
+             * Week Starts On
+             * @default monday
+             * @constant
+             */
+            week_starts_on: "monday";
+            /** Year */
+            year: number;
+            /** Years */
+            years: number[];
+        };
+        /**
+         * GenreRef
+         * @description Stable link target for a recognized genre; `key` is the genre MBID.
+         */
+        GenreRef: {
+            /** Key */
+            key: string;
+            /** Label */
+            label: string;
+        };
+        /** GenreSummary */
+        GenreSummary: {
+            /** Key */
+            key: string;
+            /** Label */
+            label: string;
+            /** Total Listens */
+            total_listens: number;
+        };
+        /** GenreTracksPage */
+        GenreTracksPage: {
+            /** Generation */
+            generation: string;
+            /** Genre Key */
+            genre_key: string;
+            /** Items */
+            items: components["schemas"]["ArtistRankedItem"][];
+            /** Next Cursor */
+            next_cursor: string | null;
         };
         /** HealthResponse */
         HealthResponse: {
@@ -1141,6 +1287,11 @@ export interface components {
             country: string | null;
             /** First Year */
             first_year: number | null;
+            /**
+             * Genre Refs
+             * @default []
+             */
+            genre_refs: components["schemas"]["GenreRef"][];
             /** Genres */
             genres: string[];
             /** Group Size */
@@ -1237,6 +1388,11 @@ export interface components {
             country: string | null;
             /** First Year */
             first_year: number | null;
+            /**
+             * Genre Refs
+             * @default []
+             */
+            genre_refs: components["schemas"]["GenreRef"][];
             /** Genres */
             genres: string[];
             /** Group Size */
@@ -2155,6 +2311,256 @@ export interface operations {
             };
             /** @description Gone */
             410: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    genre_summary_api_genres__genre_key__get: {
+        parameters: {
+            query?: {
+                /** @description Count listens or minutes */
+                metric?: "listens" | "minutes";
+            };
+            header?: never;
+            path: {
+                genre_key: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["GenreSummary"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Service Unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    genre_heatmap_api_genres__genre_key__heatmap_get: {
+        parameters: {
+            query?: {
+                year?: number | null;
+                tz?: string;
+                /** @description Count listens or minutes */
+                metric?: "listens" | "minutes";
+            };
+            header?: never;
+            path: {
+                genre_key: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["GenreHeatmap"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Service Unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    genre_artists_api_genres__genre_key__rankings_artists_get: {
+        parameters: {
+            query?: {
+                limit?: number;
+                cursor?: string | null;
+                /** @description Count listens or minutes */
+                metric?: "listens" | "minutes";
+            };
+            header?: never;
+            path: {
+                genre_key: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["GenreArtistsPage"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Service Unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    genre_tracks_api_genres__genre_key__rankings_tracks_get: {
+        parameters: {
+            query?: {
+                limit?: number;
+                cursor?: string | null;
+                /** @description Count listens or minutes */
+                metric?: "listens" | "minutes";
+            };
+            header?: never;
+            path: {
+                genre_key: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["GenreTracksPage"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Service Unavailable */
+            503: {
                 headers: {
                     [name: string]: unknown;
                 };
