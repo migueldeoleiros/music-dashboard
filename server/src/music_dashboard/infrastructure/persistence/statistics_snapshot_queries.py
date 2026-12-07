@@ -187,6 +187,9 @@ class SnapshotStatisticsQueries(SQLStatisticsQueries):
     def _common(self, c: Connection) -> str:
         return PREFIX.replace("@G@", self._gen(c))
 
+    def _years_scope(self, c: Connection) -> Any:
+        return int(c.info["stats_gen"])
+
     def _history(self, c: Connection) -> str:
         return f"stats_listen WHERE generation_id={self._gen(c)}"
 

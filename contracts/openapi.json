@@ -1125,6 +1125,21 @@
             "default": "monday",
             "title": "Week Starts On",
             "type": "string"
+          },
+          "years": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "integer"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Distinct local years with listens (effective tz), newest first; independent of range and metric. [] = no history; null/absent = older server",
+            "title": "Years"
           }
         },
         "required": [

@@ -58,6 +58,12 @@ export function rollingYearRange(tz: string, now = new Date()): Filters {
   return { from: addDays(to, -364), to, tz }
 }
 
+/** Jan 1 to Dec 31 of a calendar year (future dates of the current year included). */
+export function calendarYearRange(year: number): { from: string; to: string } {
+  const y = String(year).padStart(4, '0')
+  return { from: `${y}-01-01`, to: `${y}-12-31` }
+}
+
 export function detectPeriod(filters: Filters, now = new Date()): Period {
   return PRESETS.find(preset => {
     const range = presetRange(preset, filters.tz, now)

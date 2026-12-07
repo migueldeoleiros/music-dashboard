@@ -501,8 +501,11 @@ export function heatTooltip(t: ChartTheme, v: HeatPoint): string {
   return tipTitle(t, `${wd} ${v[3]}`) + tipRow(t, { label: minutes ? 'time' : v[2] === 1 ? 'listen' : 'listens', value: formatMetric(v[2]) })
 }
 
+/** The part of a heatmap response the chart reads; entity pages build it from per-year payloads. */
+export type HeatmapView = Pick<components['schemas']['HeatmapResponse'], 'cells' | 'range'>
+
 export function buildHeatmapOption(
-  data: components['schemas']['HeatmapResponse'],
+  data: HeatmapView,
   t: ChartTheme,
 ): Opt {
   const grid = buildRollingGrid(data.cells, data.range.from, data.range.to)
@@ -537,7 +540,7 @@ export function buildHeatmapOption(
       data: WEEKDAYS,
       axisLine: { show: false },
       axisTick: { show: false },
-      axisLabel: { color: t.textMuted, interval: 0, formatter: (v: string) => (['Mon', 'Wed', 'Fri'].includes(v) ? v : '') },
+      axisLabel: { color: t.textMuted, interval: 0, formatter: (v: string) => (['Mon', 'Wed', 'Fri', 'Sun'].includes(v) ? v : '') },
     },
     series: [
       {

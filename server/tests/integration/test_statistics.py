@@ -381,7 +381,7 @@ def test_alias_alltime_empty_and_generation_invalidation(stats):
     a = q.query("heatmap", filters("2026-01-16", tz="Asia/Calcutta"))
     b = q.query("heatmap", filters("2026-01-16", tz="Asia/Kolkata"))
     assert a == b
-    assert len(q.cache.entries) == 2  # one canonical chart plus shared coverage
+    assert len(q.cache.entries) == 3  # canonical chart, shared coverage, shared years
     alltime = filters("0001-01-01", "9999-12-31")
     all_response = q.query("heatmap", alltime)
     with writer.connect() as c:

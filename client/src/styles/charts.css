@@ -11,7 +11,8 @@
 .map-zoom { position: absolute; right: .4rem; bottom: .4rem; display: flex; flex-direction: column; gap: .3rem; }
 .map-zoom button { width: 32px; min-height: 32px; padding: 0; line-height: 1; font-size: 1rem; background: var(--surface); }
 
-.heat-legend { display: flex; align-items: center; justify-content: flex-end; gap: 3px; margin-top: .35rem; font-size: .65rem; color: var(--text-muted); }
+.heat-foot { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: .25rem .75rem; margin-top: .35rem; }
+.heat-legend { display: flex; align-items: center; justify-content: flex-end; gap: 3px; margin-left: auto; font-size: .65rem; color: var(--text-muted); }
 .heat-legend i { width: 10px; height: 10px; border-radius: 3px; display: inline-block; }
 .heat-legend span:first-child { margin-right: 3px; }
 .heat-legend span:last-child { margin-left: 3px; }
@@ -36,4 +37,18 @@
   .map-picker { flex-wrap: nowrap; overflow-x: auto; max-height: none; overscroll-behavior-x: contain; scrollbar-width: none; }
   .map-picker::-webkit-scrollbar { display: none; }
   .heat-legend, .map-legend { font-size: .72rem; }
+}
+
+/* Heatmap year picker: left of the Less/More legend. No outline: hover/focus get a background, the selected year is accent-colored text. */
+/* One row only: years that do not fit wrap below and are clipped, so the oldest (last in the list) are cut first. */
+.heat-periods { display: flex; flex-wrap: wrap; gap: .15rem; flex: 1 1 0; min-width: 0; max-height: 22px; overflow: hidden; }
+.heat-periods button { min-height: 22px; padding: .1rem .45rem; font-size: .65rem; border: 0; outline: none; border-radius: var(--radius-lg); background: transparent; color: var(--text-muted); }
+.heat-periods button:hover, .heat-periods button:focus-visible { background: var(--surface-2); }
+.heat-periods button[aria-pressed='true'] { color: var(--accent); background: transparent; }
+.heat-periods button[aria-pressed='true']:hover, .heat-periods button[aria-pressed='true']:focus-visible { background: var(--surface-2); }
+@media (max-width: 720px), (pointer: coarse) {
+  .heat-periods { max-height: var(--tap-size); }
+  .heat-periods button { min-height: var(--tap-size); padding-inline: .75rem; font-size: .72rem; }
+  /* Phones: the years get the whole row. */
+  .heat-legend { display: none; }
 }

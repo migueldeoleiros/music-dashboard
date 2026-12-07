@@ -98,6 +98,11 @@ class HeatmapCell(ContractModel):
 class HeatmapResponse(AggregateResponse):
     week_starts_on: Literal["monday"] = "monday"
     cells: list[HeatmapCell]
+    years: list[int] | None = Field(
+        default=None,
+        description="Distinct local years with listens (effective tz), newest first; independent "
+        "of range and metric. [] = no history; null/absent = older server",
+    )
 
 
 class CountryValue(ContractModel):

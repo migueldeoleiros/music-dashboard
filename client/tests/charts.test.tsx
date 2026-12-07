@@ -547,7 +547,7 @@ describe('HeatmapChart', () => {
     ],
   } as const
 
-  it('renders rounded accent-scale cells, empty color for zero days, no year picker', () => {
+  it('renders rounded accent-scale cells, empty color for zero days, no picker inside the chart', () => {
     render(<HeatmapChart data={data as never} />)
     const t = readTheme()
     const o = lastOption()
@@ -563,6 +563,10 @@ describe('HeatmapChart', () => {
     expect(day('2026-02-03').itemStyle.color).not.toBe(t.surface2)
     expect(day('2026-03-01').itemStyle.color).toBe(t.surface2)
     expect(screen.queryByRole('combobox')).toBeNull()
+    expect(screen.queryByRole('button')).toBeNull() // the period picker lives outside the chart
+    expect(o.yAxis.data).toEqual(['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'])
+    const label = o.yAxis.axisLabel.formatter as (v: string) => string
+    expect(['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'].map(label)).toEqual(['Mon', '', 'Wed', '', 'Fri', '', 'Sun'])
     expect(screen.getByText('2026-02-02')).toBeTruthy()
     const tip = o.tooltip.formatter({ value: day('2026-02-02').value }) as string
     expect(tip).toContain('Mon 2026-02-02')
@@ -814,3 +818,19 @@ describe('genre links in charts', () => {
     expect(screen.queryAllByRole('link')).toHaveLength(0)
   })
 })
+
+describe('HeatmapChart empty results', () => {
+  const neutral = (range: { from: string; to: string }, days: number) => {
+    render(<HeatmapChart data={{ ...base, range: { ...range, tz: 'UTC' }, week_starts_on: 'monday', cells: [] } as never} />)
+    const t = readTheme()
+    const pts = lastOption().series[0].data as { value: [number, number, number, string]; itemStyle: { color: string } }[]
+    expect(pts).toHaveLength(days)
+    expect(pts.every((p) => p.value[2] === 0 && p.itemStyle.color === t.surface2)).toBe(true)
+    expect(pts[0].value[3]).toBe(range.from)
+    expect(pts.at(-1)!.value[3]).toBe(range.to)
+    expect(lastOption().yAxis.data).toHaveLength(7)
+  }
+  it('draws an all-neutral 365-day rolling grid', () => neutral({ from: '2025-11-23', to: '2026-11-22' }, 365))
+  it('draws an all-neutral 366-day leap-year grid, Jan 1 to Dec 31', () => neutral({ from: '2024-01-01', to: '2024-12-31' }, 366))
+})
+

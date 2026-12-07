@@ -1044,6 +1044,11 @@ export interface components {
              * @constant
              */
             week_starts_on: "monday";
+            /**
+             * Years
+             * @description Distinct local years with listens (effective tz), newest first; independent of range and metric. [] = no history; null/absent = older server
+             */
+            years?: number[] | null;
         };
         /** HistoryItem */
         HistoryItem: {
