@@ -1,4 +1,4 @@
-import { useCallback, useState } from 'react'
+import { useCallback, useEffect, useState } from 'react'
 import { searchLibrary, SearchRequestError, type SearchItem } from '../../api/search'
 import { artistHref, genreHref, isGenreKey } from '../../app/navigation'
 import { Panel } from '../../components/ui/Panel'
@@ -27,11 +27,31 @@ function Results({ items }: { items: SearchItem[] }) {
   </ol></Panel>
 }
 
+const readQuery = () => new URLSearchParams(window.location.search).get('q') ?? ''
+
+/** Put the settled query in the URL (?q=) as one history entry. No-op when it already matches or is a too-short fragment. */
+function syncUrl(value: string) {
+  const query = value.trim()
+  if (query.length > 0 && query.length < MIN_CHARS) return
+  const params = new URLSearchParams(window.location.search)
+  if ((params.get('q') ?? '') === query) return
+  if (query) params.set('q', query); else params.delete('q')
+  const search = params.toString()
+  window.history.pushState(null, '', `${window.location.pathname}${search ? `?${search}` : ''}`)
+}
+
 export function SearchPage() {
-  const [text, setText] = useState('')
+  const [text, setText] = useState(readQuery)
   const [nonce, setNonce] = useState(0)
   const query = useDebounced(text.trim(), DEBOUNCE_MS)
   const typed = text.trim()
+  // The URL follows the debounced query, so history grows once the user stops typing; Enter commits at once.
+  useEffect(() => { syncUrl(query) }, [query])
+  useEffect(() => {
+    const restore = () => setText(readQuery())
+    window.addEventListener('popstate', restore)
+    return () => window.removeEventListener('popstate', restore)
+  }, [])
   const ready = query.length >= MIN_CHARS && typed.length >= MIN_CHARS
   const load = useCallback((signal: AbortSignal) => searchLibrary(query, signal), [query])
   const state = useLoad(query.length >= MIN_CHARS ? load : null, nonce)
@@ -47,7 +67,7 @@ export function SearchPage() {
   return <main className="app history-page search-page">
     <FloatingNav items={['home']} />
     <header><h1>Search</h1></header>
-    <SearchField label="Search library" value={text} onValueChange={setText} autoFocus />
+    <SearchField label="Search library" value={text} onValueChange={setText} onKeyDown={event => { if (event.key === 'Enter') syncUrl(text) }} autoFocus />
     {body}
   </main>
 }

@@ -35,6 +35,37 @@ it('direct entry shows heading, Home only, and no fetch', () => {
   expect(calls).toHaveLength(0)
 })
 
+it('puts the settled query in the URL once typing stops, Enter commits at once, Back restores it', async () => {
+  stubSearch(() => json({ items: [] }))
+  open()
+  const pushes = vi.spyOn(window.history, 'pushState')
+  type('ab')
+  type('abc')
+  expect(pushes).not.toHaveBeenCalled()
+  await waitFor(() => expect(window.location.search).toBe('?q=abc'), wait)
+  expect(pushes).toHaveBeenCalledTimes(1)
+  type('abcd')
+  fireEvent.keyDown(screen.getByRole('searchbox', { name: 'Search library' }), { key: 'Enter' })
+  expect(window.location.search).toBe('?q=abcd')
+  expect(pushes).toHaveBeenCalledTimes(2)
+  window.history.replaceState(null, '', '/search?q=abc')
+  fireEvent(window, new PopStateEvent('popstate'))
+  await waitFor(() => expect((screen.getByRole('searchbox', { name: 'Search library' }) as HTMLInputElement).value).toBe('abc'))
+  await screen.findByText('No matches.', {}, wait)
+  expect(pushes).toHaveBeenCalledTimes(2)
+  pushes.mockRestore()
+})
+
+it('opens with the query from ?q= and searches it', async () => {
+  stubSearch(() => json({ items: [] }))
+  window.history.replaceState(null, '', '/search?q=shoegaze')
+  render(<AppProviders client={new QueryClient()}><App /></AppProviders>)
+  expect((screen.getByRole('searchbox', { name: 'Search library' }) as HTMLInputElement).value).toBe('shoegaze')
+  await screen.findByText('No matches.', {}, wait)
+  expect(calls.map(c => c.searchParams.get('q'))).toEqual(['shoegaze'])
+  expect(window.location.search).toBe('?q=shoegaze')
+})
+
 it('debounces and requires two characters', async () => {
   stubSearch(() => json({ items: [] }))
   open()

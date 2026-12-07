@@ -128,11 +128,12 @@ SELECT s.index_ready, s.projection_ready, s.trgm_ready,
 FROM entity_search_state s WHERE s.entity_type = :t"""
 
 
-def search_mode(c: Connection, entity_type: str) -> Mode:
+def search_mode(c: Connection, entity_type: str, *, stale_ok: bool = False) -> Mode:
     row = c.execute(text(_STATE), {"t": entity_type, "ix": TRGM_INDEX}).one_or_none()
     if row is None or not row.index_ready:
         raise SearchUnavailable(entity_type)
-    if entity_type in ITEM_TYPES and not row.projection_ready:
+    # stale_ok: public search accepts the last-built projection while a refresh is pending.
+    if entity_type in ITEM_TYPES and not row.projection_ready and not stale_ok:
         raise SearchUnavailable(entity_type)
     return "fuzzy" if row.trgm_ready and row.ext and row.ix else "prefix"
 
@@ -311,6 +312,7 @@ class IdentitySearch:
         *,
         source_key: str | None = None,
         scope: Scope = "artist",
+        stale_ok: bool = False,
     ) -> ItemSearchResult:
         if entity_type not in ITEM_TYPES:
             raise ValueError("entity_type must be song or album")
@@ -321,7 +323,7 @@ class IdentitySearch:
         normalized = normalize_query(q)
         if normalized is None:
             raise ValueError("invalid query")
-        mode = search_mode(c, entity_type)
+        mode = search_mode(c, entity_type, stale_ok=stale_ok)
         folded = fold(normalized)
         if not folded:
             return ItemSearchResult([], False, mode)

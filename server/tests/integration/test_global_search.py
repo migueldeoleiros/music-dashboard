@@ -214,8 +214,11 @@ def test_unavailable_when_not_ready_or_prefix_only(migrated_db, api, trgm):
         c.execute(
             text("UPDATE entity_search_state SET projection_ready=false WHERE entity_type='song'")
         )
+    assert [i.label for i in run(api, "daft")] == ["Daft Punk"]  # stale projection still serves
+    with migrated_db.begin() as c:
+        c.execute(text("UPDATE entity_search_state SET index_ready=false WHERE entity_type='song'"))
     with pytest.raises(SearchUnavailable):
-        run(api, "daft")
+        run(api, "daft")  # an index that is not built is still unavailable
 
 
 def test_http_route(migrated_db, api, trgm, monkeypatch):

@@ -5,7 +5,9 @@ Reuses `IdentitySearch` (same normalization, escaping, rank classes and fuzzy th
 candidates). Every source is ordered by (class, sub, similarity desc, matched-member listens desc, key)
 and already collapsed to canonical roots, so its top `limit` rows are all the merged list can use:
 merging the per-source lists with the same tuple (plus a fixed type order, then key) gives the exact
-global top `limit`. Not-ready or prefix-only sources raise `SearchUnavailable` (never partial results).
+global top `limit`. Sources whose index is not ready or that are prefix-only raise `SearchUnavailable`
+(never partial results). A song/album projection that is only stale (an artist merge flips
+`projection_ready` until the next sync run refreshes it) still serves its last-built rows.
 """
 
 from __future__ import annotations
@@ -172,7 +174,7 @@ class GlobalSearch:
         ranked: list[tuple[tuple[int, int, float, int, int, str], SearchItem]] = []
         with self.search._snapshot() as c:
             for entity_type in ("artist", "song", "album"):
-                if search_mode(c, entity_type) != "fuzzy":
+                if search_mode(c, entity_type, stale_ok=True) != "fuzzy":
                     raise SearchUnavailable(entity_type)
             artists = self.search.search_in(c, "artist", normalized, limit).items
             labels = _artist_labels(c, [hit.key for hit in artists])
@@ -200,7 +202,9 @@ class GlobalSearch:
                     )
                 )
             for entity_type, kind in (("song", "track"), ("album", "album")):
-                for hit in self.search.search_items_in(c, entity_type, normalized, limit).items:
+                for hit in self.search.search_items_in(
+                    c, entity_type, normalized, limit, stale_ok=True
+                ).items:
                     ranked.append(
                         (
                             (
