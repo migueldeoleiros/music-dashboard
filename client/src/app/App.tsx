@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react'
 import { ChartPanel } from '../features/dashboard/ChartPanel'
 import { Controls } from '../features/dashboard/Controls'
 import { browserTimezone, presetRange, readFilters, readPeriod, rollingYearRange, utcFallback, validateFilters, writeFilters, type Filters, type Period } from '../features/dashboard/filters'
@@ -13,6 +13,7 @@ import { MetricToggle } from '../features/dashboard/MetricToggle'
 import { useMetric } from './metric'
 import { ArtistPage } from '../features/artist-history/ArtistPage'
 import { GenrePage } from '../features/genre-history/GenrePage'
+import { SearchPage } from '../features/search/SearchPage'
 import { HistoryPage } from '../features/artist-history/HistoryPage'
 
 type State = { filters: Filters; period: Period }
@@ -21,6 +22,10 @@ type State = { filters: Filters; period: Period }
 const readState = (tz: string = browserTimezone()): State => {
   const filters = readFilters(window.location.search, tz)
   return { filters, period: readPeriod(window.location.search, filters) }
+}
+
+function NotFound({ children }: { children: ReactNode }) {
+  return <main className="app"><FloatingNav items={['home', 'search']} />{children}<a href="/">Dashboard</a></main>
 }
 
 function safeDecode(value: string): string | null {
@@ -39,20 +44,21 @@ export function App() {
     return () => window.removeEventListener('popstate', update)
   }, [])
   if (pathname === '/history') return <HistoryPage />
+  if (pathname === '/search') return <SearchPage />
   const match = /^\/artists\/([^/]+)\/?$/.exec(pathname)
   if (match) {
     const key = safeDecode(match[1])
-    if (key === null) return <main className="app"><h1>Artist not found</h1><a href="/">Dashboard</a></main>
+    if (key === null) return <NotFound><h1>Artist not found</h1></NotFound>
     return <ArtistPage artistKey={key} />
   }
   const genre = /^\/genres\/([^/]+)\/?$/.exec(pathname)
   if (genre) {
     const key = safeDecode(genre[1])
-    if (key === null) return <main className="app"><h1>Genre not found</h1><a href="/">Dashboard</a></main>
+    if (key === null) return <NotFound><h1>Genre not found</h1></NotFound>
     return <GenrePage genreKey={key} />
   }
-  if (pathname !== '/') return <main className="app"><h1>Page not found</h1><a href="/">Dashboard</a></main>
-  return <><Dashboard /><FloatingNav items={['history']} /></>
+  if (pathname !== '/') return <NotFound><h1>Page not found</h1></NotFound>
+  return <><Dashboard /><FloatingNav items={['history', 'search']} /></>
 }
 
 function Dashboard() {

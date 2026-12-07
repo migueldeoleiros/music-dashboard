@@ -1,12 +1,13 @@
 import { IconButton } from './IconButton'
 import type { IconName } from './Icon'
 
-export type NavTarget = 'home' | 'history'
+export type NavTarget = 'home' | 'history' | 'search'
 
 // Fixed order: Home always first.
 const TARGETS: { id: NavTarget; href: string; label: string; icon: IconName }[] = [
   { id: 'home', href: '/', label: 'Home', icon: 'home' },
   { id: 'history', href: '/history', label: 'Listening history', icon: 'history' },
+  { id: 'search', href: '/search', label: 'Search', icon: 'search' },
 ]
 
 /**

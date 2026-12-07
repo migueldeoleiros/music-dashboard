@@ -61,6 +61,7 @@ async def private_event_cache_policy(request: Request, call_next: Any) -> Any:
     if (
         path == "/api/history"
         or path == "/api/artist-credits"
+        or path == "/api/search"
         or path.startswith(("/api/artists/", "/api/genres/", "/api/merges/"))
     ):
         # Includes validation, disabled, not-found and restart responses.

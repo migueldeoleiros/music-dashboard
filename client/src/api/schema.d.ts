@@ -586,6 +586,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/search": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Search */
+        get: operations["searchLibrary"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/summary": {
         parameters: {
             query?: never;
@@ -1696,6 +1713,27 @@ export interface components {
              * @enum {string}
              */
             status: "idle" | "pending" | "running" | "succeeded" | "failed" | "expired" | "deferred";
+        };
+        /** SearchResponse */
+        SearchResponse: {
+            /** Items */
+            items: components["schemas"]["SearchResultItem"][];
+        };
+        /** SearchResultItem */
+        SearchResultItem: {
+            /** Artists */
+            artists: string[];
+            /** Key */
+            key: string;
+            /** Label */
+            label: string;
+            /** Matched Alias */
+            matched_alias: string | null;
+            /**
+             * Type
+             * @enum {string}
+             */
+            type: "track" | "album" | "artist" | "genre";
         };
         /** SeparationAtom */
         SeparationAtom: {
@@ -3855,6 +3893,48 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["RefreshError"];
+                };
+            };
+        };
+    };
+    searchLibrary: {
+        parameters: {
+            query: {
+                /** @description 2-100 characters after trimming */
+                q: string;
+                limit?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SearchResponse"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Service Unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
                 };
             };
         };

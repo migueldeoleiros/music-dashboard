@@ -92,6 +92,8 @@ class ItemSearchHit(SearchHit):
     track_count: int | None = None
     duration_ms: int | None = None
     group_size: int = 1
+    sub: int = 0  # tie-break inside the match class (0 = title field, 1 = artist words)
+    rank_listens: int = 0  # matched member's listens, i.e. the value the SQL ranking used
 
 
 @dataclass(frozen=True)
@@ -396,6 +398,8 @@ class IdentitySearch:
                 member_label=r.label,
                 matched_alias=r.label if r.key != r.root else None,
                 similarity=float(r.sim),
+                sub=int(r.sub),
+                rank_listens=int(r.listens),
                 listens=details[r.root]["listens"] if r.root in details else int(r.listens),
                 **(
                     {k: v for k, v in details[r.root].items() if k != "listens"}
@@ -533,7 +537,7 @@ ranked AS (
          ORDER BY r.cls, r.sub, r.sim DESC, r.listens DESC, r.key) AS rn
     FROM rows1 r
 )
-SELECT key, cls, sim, label, listens, root,
+SELECT key, cls, sub, sim, label, listens, root,
        coalesce((SELECT bool_or(unresolved) FROM rows00), false) AS unres,
        (SELECT v FROM capped) AS capped FROM ranked
  WHERE rn <= {ALIASES_PER_ROOT}
