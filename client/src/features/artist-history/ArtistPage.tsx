@@ -75,7 +75,7 @@ export function ArtistPage({ artistKey }: { artistKey: string }) {
     if (onSource) replaceRoute(artistHref(result.canonical_key))
   }
   return <main className="app artist-page">
-    <FloatingNav items={['home', 'history']} />
+    <FloatingNav items={['home', 'history', 'search']} />
     {query.isPending && <p role="status">Loading artist…</p>}
     {missing ? <section><h1>Artist not found</h1><p>This artist link is no longer available. Return to the dashboard to find an artist.</p></section> : <FeedError error={query.error} retry={() => void query.refetch()} />}
     {artist && <>

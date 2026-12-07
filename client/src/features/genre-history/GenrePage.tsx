@@ -58,7 +58,7 @@ export function GenrePage({ genreKey }: { genreKey: string }) {
   }, [epoch, refetch])
   const genre = query.data
   return <main className="app artist-page genre-page">
-    <FloatingNav items={['home', 'history']} />
+    <FloatingNav items={['home', 'history', 'search']} />
     {query.isPending && <p role="status">Loading genre…</p>}
     {query.error && <Failure error={query.error} retry={() => void refetch()} />}
     {genre && <>
