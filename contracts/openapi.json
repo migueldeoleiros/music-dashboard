@@ -3064,6 +3064,31 @@
         "title": "RefreshStatus",
         "type": "object"
       },
+      "SearchCredit": {
+        "properties": {
+          "key": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Key"
+          },
+          "label": {
+            "title": "Label",
+            "type": "string"
+          }
+        },
+        "required": [
+          "key",
+          "label"
+        ],
+        "title": "SearchCredit",
+        "type": "object"
+      },
       "SearchResponse": {
         "properties": {
           "items": {
@@ -3082,12 +3107,34 @@
       },
       "SearchResultItem": {
         "properties": {
+          "album": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Album"
+          },
           "artists": {
             "items": {
-              "type": "string"
+              "$ref": "#/components/schemas/SearchCredit"
             },
             "title": "Artists",
             "type": "array"
+          },
+          "image_url": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Image Url"
           },
           "key": {
             "title": "Key",
@@ -3124,6 +3171,8 @@
           "key",
           "label",
           "artists",
+          "album",
+          "image_url",
           "matched_alias"
         ],
         "title": "SearchResultItem",

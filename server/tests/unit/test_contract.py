@@ -39,15 +39,16 @@ def test_all_chart_families_and_get_only() -> None:
     }
     assert set(all_paths["/api/merges/artists/candidates"]) == {"get"}
     assert set(all_paths["/api/merges/artists/preview"]) == {"get"}
+    assert set(all_paths["/api/search"]) == {"get"}  # public library search
     paths = {
         p: ops
         for p, ops in all_paths.items()
-        if p not in ("/api/refresh", "/api/editor/session")
+        if p not in ("/api/refresh", "/api/editor/session", "/api/search")
         and not p.startswith(additive)
         and not p.startswith(("/api/merges/", "/api/genres/"))
     }
     assert len(paths) == 13
-    assert len(all_paths) == 35
+    assert len(all_paths) == 36
     assert "/api/countries/{code}/artists" in paths
     for path, operations in paths.items():
         assert set(operations) == {"get"}

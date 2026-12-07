@@ -7,7 +7,7 @@ import { GENRE_KEY, json } from './support/genre-fixtures'
 
 vi.mock('../src/components/charts', () => ({ HeatmapChart: () => <p>Daily chart</p> }))
 
-const item = (type: string, key: string, label: string, artists: string[] = [], matched_alias: string | null = null) => ({ type, key, label, artists, matched_alias })
+const item = (type: string, key: string, label: string, artists: string[] = [], matched_alias: string | null = null) => ({ type, key, label, artists: artists.map(a => ({ key: null, label: a })), album: type === 'track' ? 'Some Album' : null, image_url: null, matched_alias })
 const wait = { timeout: 2000 }
 let calls: URL[]
 beforeEach(() => { calls = []; localStorage.clear() })
@@ -25,11 +25,11 @@ const open = () => {
 }
 const type = (value: string) => fireEvent.change(screen.getByRole('searchbox', { name: 'Search library' }), { target: { value } })
 
-it('direct entry shows heading, idle hint, Home only, and no fetch', () => {
+it('direct entry shows heading, Home only, and no fetch', () => {
   stubSearch(() => json({ items: [] }))
   open()
   expect(screen.getByRole('heading', { name: 'Search', level: 1 })).toBeTruthy()
-  expect(screen.getByText('Search songs, albums, artists and genres.')).toBeTruthy()
+  expect(screen.queryByText(/Search songs/)).toBeNull()
   const nav = within(screen.getByRole('navigation', { name: 'Page navigation' }))
   expect(nav.getAllByRole('link').map(l => l.getAttribute('href'))).toEqual(['/'])
   expect(calls).toHaveLength(0)
@@ -58,15 +58,21 @@ it('keeps server order, shows type labels, aliases, and real links for artists a
   type('sho')
   const list = await screen.findByRole('list', { name: 'Search results' }, wait)
   const rows = within(list).getAllByRole('listitem')
-  expect(rows.map(r => r.querySelector('.entity-label')?.textContent)).toEqual(['Shoegaze', 'Song', 'X Y', 'Record'])
+  expect(rows.map(r => r.querySelector('.song-title')?.firstChild?.textContent)).toEqual(['Shoegaze', 'Song', 'X Y', 'Record'])
   expect(rows[0].textContent).toContain('Genre')
-  expect(rows[1].textContent).toContain('Track · A, B · also matched as Old Name')
+  expect(rows[1].textContent).toContain('Track · also matched as Old Name')
+  expect(rows[1].querySelector('.song-artist')?.textContent).toBe('A, B')
+  expect(rows[1].querySelector('.song-album')?.textContent).toBe('Some Album')
+  expect(rows[1].querySelector('.entity-image, img, [class*="entity-img"]')).toBeTruthy()
   expect(rows[2].textContent).toContain('Artist')
-  expect(rows[3].textContent).toContain('Album · A')
+  expect(rows[3].textContent).toContain('Album')
+  expect(rows[3].querySelector('.song-artist')?.textContent).toBe('A')
+  expect(rows[0].querySelector('.song-ytm')).toBeNull()
+  expect(rows[2].querySelector('.song-ytm')).toBeTruthy()
   expect(within(rows[0]).getByRole('link', { name: 'Shoegaze' }).getAttribute('href')).toBe(`/genres/${GENRE_KEY}`)
   expect(within(rows[2]).getByRole('link', { name: 'X Y' }).getAttribute('href')).toBe('/artists/name%3Ax%20y')
-  expect(within(rows[1]).queryByRole('link')).toBeNull()
-  expect(within(rows[3]).queryByRole('link')).toBeNull()
+  expect(rows[1].querySelector('a.row-link')).toBeNull()
+  expect(rows[3].querySelector('a.row-link')).toBeNull()
 })
 
 it('ignores a slow stale response and aborts it', async () => {

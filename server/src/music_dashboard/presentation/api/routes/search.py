@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from dataclasses import asdict
 from functools import lru_cache
 from typing import Annotated, Any, Literal
 
@@ -26,11 +27,18 @@ router = APIRouter(
 NO_STORE = {"Cache-Control": "no-store"}
 
 
+class SearchCredit(BaseModel):
+    key: str | None
+    label: str
+
+
 class SearchResultItem(BaseModel):
     type: Literal["track", "album", "artist", "genre"]
     key: str
     label: str
-    artists: list[str]
+    artists: list[SearchCredit]
+    album: str | None
+    image_url: str | None
     matched_alias: str | None
 
 
@@ -64,5 +72,5 @@ async def search(
         return _error(400, "invalid_request", "Invalid request parameters", ["q: invalid query"])
     except (SearchUnavailable, SQLAlchemyError):
         return _error(503, "search_unavailable", "Search is not ready")
-    body = SearchResponse(items=[SearchResultItem(**vars(i)) for i in items])
+    body = SearchResponse(items=[SearchResultItem.model_validate(asdict(i)) for i in items])
     return JSONResponse(content=body.model_dump(mode="json"), headers=NO_STORE)

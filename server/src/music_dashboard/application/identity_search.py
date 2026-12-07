@@ -86,6 +86,7 @@ class ItemSearchHit(SearchHit):
     mbid: str | None = None
     aliases: list[str] = field(default_factory=list)
     artists: list[str] = field(default_factory=list)
+    artist_keys: list[str] = field(default_factory=list)
     album: str | None = None
     first_year: int | None = None
     last_year: int | None = None
@@ -467,6 +468,7 @@ class IdentitySearch:
                 else (str(r["meta_mbid"]) if r["meta_mbid"] else None),
                 "aliases": list(r["aliases"] or [])[:3],
                 "artists": list(r["artists"] or [])[:3],
+                "artist_keys": list(r["artist_keys"] or [])[:3],
                 "album": r["album"],
                 "first_year": r["first_year"],
                 "last_year": r["last_year"],
@@ -570,7 +572,8 @@ ak AS (
    GROUP BY x.root, x.canon
 ),
 art AS (
-  SELECT root, (array_agg(lab ORDER BY n DESC, canon))[1:3] AS artists FROM ak GROUP BY root
+  SELECT root, (array_agg(lab ORDER BY n DESC, canon))[1:3] AS artists,
+         (array_agg(canon ORDER BY n DESC, canon))[1:3] AS artist_keys FROM ak GROUP BY root
 )
 SELECT r.root,
        coalesce(sm.canonical_label, top.label) AS label,
@@ -579,7 +582,7 @@ SELECT r.root,
        (SELECT array_agg(a.label) FROM (SELECT DISTINCT ON (g2.label) g2.label, g2.listens FROM g g2
           WHERE g2.root = r.root AND g2.label <> coalesce(sm.canonical_label, top.label)
           ORDER BY g2.label) a) AS aliases,
-       art.artists,
+       art.artists, art.artist_keys,
        (SELECT g3.album_label FROM g g3 WHERE g3.root = r.root AND g3.album_label IS NOT NULL
          ORDER BY g3.listens DESC, g3.key LIMIT 1) AS album,
        extract(year FROM s.first_at)::int AS first_year, extract(year FROM s.last_at)::int AS last_year,

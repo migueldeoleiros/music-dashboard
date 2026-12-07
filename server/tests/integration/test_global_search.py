@@ -106,9 +106,9 @@ def test_one_ranked_list_across_all_types(migrated_db, api, trgm):
     ready(migrated_db)
     got = [(i.type, i.label) for i in run(api, "jazz")]
     assert got[:2] == [
-        ("track", "Jazz"),
         ("genre", "jazz"),
-    ]  # exact class first, ordered by listens then type
+        ("track", "Jazz"),
+    ]  # exact class first, genres lead their class
     assert ("genre", "jazz unused") not in got
     assert set(got) == {
         ("track", "Jazz"),
@@ -123,7 +123,8 @@ def test_one_ranked_list_across_all_types(migrated_db, api, trgm):
     assert labels.index("Jazz Classics") < labels.index("Late Night Jazz")
     assert labels.index("Jazzmatazz") < labels.index("free jazz")
     track = next(i for i in run(api, "jazz") if i.label == "Jazz")
-    assert track.artists == ["Miles"]
+    assert [(a.key, a.label) for a in track.artists] == [("name:miles", "Miles")]
+    assert track.album is None
 
 
 def test_typos_match_every_type(migrated_db, api, trgm):
@@ -236,9 +237,26 @@ def test_http_route(migrated_db, api, trgm, monkeypatch):
     r = client.get("/api/search", params={"q": "jazz", "limit": 5})
     assert r.status_code == 200 and r.headers["cache-control"] == "no-store"
     assert [(i["type"], i["label"]) for i in r.json()["items"]] == [
-        ("track", "Jazz"),
         ("genre", "jazz"),
+        ("track", "Jazz"),
     ]
     for params in ({"q": "a"}, {"q": "jazz", "limit": 21}, {}):
         r = client.get("/api/search", params=params)
         assert r.status_code == 400 and r.json()["code"] == "invalid_request"
+
+
+def test_genres_ignore_punctuation_and_lead_their_class(migrated_db, api, trgm):
+    with migrated_db.begin() as c:
+        seed_identity(c, "KPOP", listens=900)
+        seed_item(c, "song", "Kpop", artist="Someone", listens=500)
+        seed_genre(c, "k-pop")
+        seed_genre(c, "k-pop boy group")
+    ready(migrated_db)
+    got = [(i.type, i.label) for i in run(api, "kpop")]
+    assert got[0] == (
+        "genre",
+        "k-pop",
+    )  # exact once punctuation is ignored, ahead of exact artist/track
+    assert {("artist", "KPOP"), ("track", "Kpop")} <= set(got[1:3])
+    assert ("genre", "k-pop boy group") in got
+    assert [i.label for i in run(api, "k pop")][:1] == ["k-pop"]

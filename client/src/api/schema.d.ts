@@ -1714,6 +1714,13 @@ export interface components {
              */
             status: "idle" | "pending" | "running" | "succeeded" | "failed" | "expired" | "deferred";
         };
+        /** SearchCredit */
+        SearchCredit: {
+            /** Key */
+            key: string | null;
+            /** Label */
+            label: string;
+        };
         /** SearchResponse */
         SearchResponse: {
             /** Items */
@@ -1721,8 +1728,12 @@ export interface components {
         };
         /** SearchResultItem */
         SearchResultItem: {
+            /** Album */
+            album: string | null;
             /** Artists */
-            artists: string[];
+            artists: components["schemas"]["SearchCredit"][];
+            /** Image Url */
+            image_url: string | null;
             /** Key */
             key: string;
             /** Label */
