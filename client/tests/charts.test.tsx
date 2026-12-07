@@ -36,7 +36,7 @@ vi.mock('../src/components/charts/echarts', () => ({
   },
 }))
 
-import { buildRollingGrid, emptyRuns, gapBucketAt, labelledPieIndexes, normalizeShares, resampleMonotone, shareSteps, smoothShares, pieGeometry, pieNarrowHeight, seriesAtValue, worldWidth } from '../src/components/charts/builders'
+import { buildRollingGrid, emptyRuns, gapBucketAt, labelledPieIndexes, normalizeShares, resampleMonotone, shareSteps, smoothShares, pieGeometry, pieNarrowHeight, seriesAtValue, worldWidth, MAP_PEAK_COLOR } from '../src/components/charts/builders'
 import { CountryChart, EvolutionChart, HeatmapChart, PieChart, stableColor } from '../src/components/charts'
 import { esc, mixColors, parseColor, readTheme, seriesColor } from '../src/components/charts/theme'
 
@@ -600,18 +600,17 @@ describe('CountryChart colors and selection', () => {
       { code: 'DE', listens: 1, share: 0.1 },
     ],
   }
-  it('no-data is muted, data uses accent gradient (brighter with more listens)', () => {
+  it('no-data is muted, data ramps to accent, and the top country uses the lime peak color', () => {
     render(<CountryChart data={data as never} />)
     const t = readTheme()
     const o = lastOption()
     expect(o.geo.itemStyle.areaColor).toBe(t.surface2)
     expect(o.visualMap).toBeUndefined()
     const [fr, de] = o.series[0].data
-    expect(fr.itemStyle.areaColor).toBe(mixColors(t.surface2, t.accent, 1))
+    expect(fr.itemStyle.areaColor).toBe(mixColors(t.accent, MAP_PEAK_COLOR, 1))
+    expect(MAP_PEAK_COLOR).not.toBe(t.accent)
     expect(de.itemStyle.areaColor).not.toBe(t.surface2)
-    const lum = (c: string) => parseColor(c)!.slice(0, 3).reduce((a, b) => a + b, 0)
-    expect(lum(fr.itemStyle.areaColor)).toBeGreaterThan(lum(de.itemStyle.areaColor))
-    expect(lum(de.itemStyle.areaColor)).toBeGreaterThan(lum(o.geo.itemStyle.areaColor))
+    expect(de.itemStyle.areaColor).not.toBe(fr.itemStyle.areaColor)
   })
   it('paints fills on the shared geo regions (the map series alone never paints them)', () => {
     render(<CountryChart data={data as never} selectedCountry="DE" />)
@@ -619,7 +618,7 @@ describe('CountryChart colors and selection', () => {
     const regions = lastOption().geo.regions as { name: string; itemStyle: { areaColor: string; borderColor: string } }[]
     expect(regions.map(r => r.name)).toEqual(['FR', 'DE'])
     for (const r of regions) expect(r.itemStyle.areaColor).not.toBe(t.surface2)
-    expect(regions[0].itemStyle.areaColor).toBe(mixColors(t.surface2, t.accent, 1))
+    expect(regions[0].itemStyle.areaColor).toBe(mixColors(t.accent, MAP_PEAK_COLOR, 1))
     expect(regions[1].itemStyle.borderColor).toBe(t.accent)
   })
   it('fits the world to the canvas: width-limited on phones, height-limited on wide cards, never over 97% of width', () => {

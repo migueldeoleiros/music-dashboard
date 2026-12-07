@@ -568,10 +568,20 @@ function regionName(code: string): string {
 }
 export const countryName = (code: string) => countryNames.get(code.toUpperCase()) ?? regionName(code.toUpperCase())
 
-/** Accent gradient for countries with listens: dimmer for few, full accent for the most. */
+/** Color of the top countries. Lime sits near the accent hue, so the blend stays saturated (blue + orange blends to grey). */
+export const MAP_PEAK_COLOR = '#a3e635'
+
+/** Share of the log scale spent on the dim-to-accent ramp; the rest blends toward the peak color. */
+const MAP_ACCENT_STOP = 0.5
+
+/**
+ * Gradient for countries with listens, log-scaled so one dominant country doesn't flatten the rest:
+ * pale to accent for most of the range, then accent to lime for the top countries.
+ */
 export function mapColor(t: ChartTheme, listens: number, max: number): string {
-  const ratio = max > 0 ? Math.sqrt(Math.min(1, listens / max)) : 1
-  return mixColors(t.surface2, t.accent, 0.4 + 0.6 * ratio)
+  const ratio = max > 0 ? Math.min(1, Math.log1p(Math.max(0, listens)) / Math.log1p(max)) : 1
+  if (ratio <= MAP_ACCENT_STOP) return mixColors(t.surface2, t.accent, 0.12 + 0.88 * (ratio / MAP_ACCENT_STOP))
+  return mixColors(t.accent, MAP_PEAK_COLOR, (ratio - MAP_ACCENT_STOP) / (1 - MAP_ACCENT_STOP))
 }
 
 /** Muted fill for countries without listens. */

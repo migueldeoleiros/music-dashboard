@@ -18,7 +18,7 @@
 
 /* Compact map legend: a thin gradient bar with min/max only. */
 .map-legend { display: flex; align-items: center; justify-content: center; gap: .4rem; margin-top: .25rem; font-size: .65rem; color: var(--text-muted); font-variant-numeric: tabular-nums; }
-.map-legend i { width: 72px; max-width: 30%; height: 4px; border-radius: 2px; background: linear-gradient(90deg, color-mix(in srgb, var(--accent) 40%, var(--surface-2)), var(--accent)); }
+.map-legend i { width: 72px; max-width: 30%; height: 4px; border-radius: 2px; /* Mirrors mapColor (charts/builders.ts): pale to accent over the first 50%, then accent to lime (MAP_PEAK_COLOR). */ background: linear-gradient(90deg, color-mix(in srgb, var(--accent) 12%, var(--surface-2)), var(--accent) 50%, #a3e635); }
 
 /* Keyboard alternative to clicking a country: visually hidden until a chip is focused, then compact toggle chips. */
 .map-picker:not(:focus-within) { position: absolute; width: 1px; height: 1px; margin: -1px; padding: 0; overflow: hidden; clip: rect(0, 0, 0, 0); white-space: nowrap; border: 0; }
