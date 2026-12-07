@@ -1,18 +1,16 @@
-export const ROLLING_LABEL = 'Last 12 months'
-
 type Props = {
   /** Years with listens, any order. Shown newest first. */
   years: readonly number[]
-  /** Selected calendar year, or null for the rolling window. */
+  /** Selected calendar year, or null for the default rolling 12 months. */
   selected: number | null
   onSelect: (year: number | null) => void
 }
 
-// Subtle toggle buttons under a heatmap. Lives outside the chart's scroller so it never scrolls away.
+// Subtle year buttons sharing the heatmap legend row. Clicking the selected year goes back to the rolling window.
 export function HeatmapPeriodPicker({ years, selected, onSelect }: Props) {
   const list = [...new Set(years)].sort((a, b) => b - a)
-  return <div className="heat-periods" role="group" aria-label="Heatmap period">
-    <button type="button" aria-pressed={selected === null} onClick={() => onSelect(null)}>{ROLLING_LABEL}</button>
-    {list.map(year => <button key={year} type="button" aria-pressed={selected === year} onClick={() => onSelect(year)}>{year}</button>)}
+  if (list.length === 0) return null
+  return <div className="heat-periods" role="group" aria-label="Heatmap year">
+    {list.map(year => <button key={year} type="button" aria-pressed={selected === year} onClick={() => onSelect(selected === year ? null : year)}>{year}</button>)}
   </div>
 }

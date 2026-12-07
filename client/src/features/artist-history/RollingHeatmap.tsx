@@ -51,10 +51,11 @@ export function RollingHeatmap({ queryKey, api }: { queryKey: readonly unknown[]
   })
   const tz = browserTimezone()
   const range = selected === null ? rollingRange(tz) : calendarYearRange(selected)
+  const picker = <HeatmapPeriodPicker years={years} selected={selected} onSelect={setSelected} />
   return <Panel title="Daily listening" variant="heatmap">
-    {query.isPending && <HeatmapSkeleton label="Daily listening" from={range.from} to={range.to} />}
+    {query.isPending && <HeatmapSkeleton label="Daily listening" from={range.from} to={range.to} controls={picker} />}
     <FeedError error={query.error} retry={() => void query.refetch()} />
-    {query.data && <HeatmapPanel data={query.data} />}
-    <HeatmapPeriodPicker years={years} selected={selected} onSelect={setSelected} />
+    {query.isError && <div className="heat-foot">{picker}</div>}
+    {query.data && <HeatmapPanel data={query.data} controls={picker} />}
   </Panel>
 }

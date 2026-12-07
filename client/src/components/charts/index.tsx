@@ -5,6 +5,7 @@ import {
   buildCountryOption,
   buildEvolutionOption,
   buildHeatmapOption,
+  type HeatmapView,
   buildPieOption,
   buildRollingGrid,
   countryName,
@@ -36,7 +37,6 @@ export { stableColor } from './stableColor'
 
 type EvolutionResponse = components['schemas']['EvolutionResponse']
 type PieResponse = components['schemas']['PieResponse']
-type HeatmapResponse = components['schemas']['HeatmapResponse']
 type CountryResponse = components['schemas']['CountryResponse']
 
 function Frame(props: {
@@ -208,8 +208,8 @@ export function PieChart({ data }: { data: PieResponse }) {
   )
 }
 
-// ---------- Heatmap (rolling window, no year logic) ----------
-export function HeatmapChart({ data }: { data: HeatmapResponse }) {
+// ---------- Heatmap (any [from, to] civil-date window) ----------
+export function HeatmapChart({ data, controls }: { data: HeatmapView; controls?: ReactNode }) {
   const metric = useMetric()
   const unit = metric === 'minutes' ? 'of listening' : 'listens'
   const max = useMemo(() => data.cells.reduce((m, c) => Math.max(m, c.listens), 0), [data.cells])
@@ -226,12 +226,15 @@ export function HeatmapChart({ data }: { data: HeatmapResponse }) {
       scrollX={{ minWidth: heatWidth, scrollLabel: 'Daily listening heatmap, scroll sideways for earlier weeks', key: data }}
       build={build}
       legend={
-        <div className="heat-legend" aria-hidden="true">
-          <span>Less</span>
-          {HEAT_LEVELS.map((share, i) => (
-            <i key={i} style={{ background: `color-mix(in srgb, var(--accent) ${share * 100}%, var(--surface-2))` }} />
-          ))}
-          <span>More</span>
+        <div className="heat-foot">
+          {controls}
+          <div className="heat-legend" aria-hidden="true">
+            <span>Less</span>
+            {HEAT_LEVELS.map((share, i) => (
+              <i key={i} style={{ background: `color-mix(in srgb, var(--accent) ${share * 100}%, var(--surface-2))` }} />
+            ))}
+            <span>More</span>
+          </div>
         </div>
       }
       table={

@@ -11,7 +11,7 @@ import type { ChartPath } from '../src/api/client'
 vi.mock('../src/components/ui/SyncStatus', () => ({ SyncStatus: () => <p>Sync status</p> }))
 vi.mock('../src/components/charts', () => ({
   stableColor: () => '#88ccaa',
-  HeatmapChart: () => <p>Daily chart</p>, CountryChart: () => <p>Country chart</p>,
+  HeatmapChart: ({ controls }: { controls?: React.ReactNode }) => <div><p>Daily chart</p>{controls}</div>, CountryChart: () => <p>Country chart</p>,
   EvolutionChart: () => <p>Evolution chart</p>, PieChart: () => <p>Pie chart</p>,
 }))
 
@@ -46,28 +46,27 @@ afterEach(() => { cleanup(); queryClient.clear(); localStorage.clear(); vi.unstu
 const showApp = () => render(<AppProviders client={queryClient}><App /></AppProviders>)
 const heatCalls = () => vi.mocked(fetch).mock.calls.map(([url]) => new URL(String(url), 'http://localhost')).filter(url => url.pathname === '/api/heatmap')
 const lastHeat = () => Object.fromEntries(heatCalls().at(-1)!.searchParams)
-const picker = () => screen.queryByRole('group', { name: 'Heatmap period' })
+const picker = () => screen.queryByRole('group', { name: 'Heatmap year' })
 const pickerButtons = () => [...picker()!.querySelectorAll('button')]
 const isPressed = (name: string) => screen.getByRole('button', { name }).getAttribute('aria-pressed')
 const ready = async () => { showApp(); await screen.findByText('Daily chart') }
 
-it('shows the picker from the heatmap years, newest first, rolling pressed', async () => {
+it('shows the picker from the heatmap years, newest first, none pressed while rolling', async () => {
   await ready()
   await waitFor(() => expect(picker()).not.toBeNull())
-  expect(pickerButtons().map(b => b.textContent)).toEqual(['Last 12 months', '2026', '2024', '2022'])
-  expect(isPressed('Last 12 months')).toBe('true')
+  expect(pickerButtons().map(b => b.textContent)).toEqual(['2026', '2024', '2022'])
+  expect(pickerButtons().every(b => b.getAttribute('aria-pressed') === 'false')).toBe(true)
   expect(lastHeat()).toMatchObject({ from: '2025-11-22', to: '2026-11-21', tz: 'UTC' })
 })
 
-it('selecting a year requests Jan 1 to Dec 31 with the same tz, and Last 12 months restores the rolling range', async () => {
+it('selecting a year requests Jan 1 to Dec 31 with the same tz, and clicking it again restores the rolling range', async () => {
   await ready()
   await waitFor(() => expect(picker()).not.toBeNull())
   fireEvent.click(screen.getByRole('button', { name: '2024' }))
   await waitFor(() => expect(lastHeat()).toMatchObject({ from: '2024-01-01', to: '2024-12-31', tz: 'UTC' }))
   await waitFor(() => expect(isPressed('2024')).toBe('true'))
-  expect(isPressed('Last 12 months')).toBe('false')
-  fireEvent.click(screen.getByRole('button', { name: 'Last 12 months' }))
-  await waitFor(() => expect(isPressed('Last 12 months')).toBe('true'))
+  fireEvent.click(screen.getByRole('button', { name: '2024' }))
+  await waitFor(() => expect(isPressed('2024')).toBe('false'))
   expect(lastHeat()).toMatchObject({ from: '2025-11-22', to: '2026-11-21', tz: 'UTC' })
 })
 
@@ -102,7 +101,6 @@ for (const [label, value] of [['null', null], ['absent', undefined]] as const) {
     await ready()
     await waitFor(() => expect(heatCalls().length).toBeGreaterThan(0))
     expect(picker()).toBeNull()
-    expect(screen.queryByRole('button', { name: 'Last 12 months' })).toBeNull()
     expect(lastHeat()).toMatchObject({ from: '2025-11-22', to: '2026-11-21', tz: 'UTC' })
   })
 }
@@ -115,7 +113,7 @@ it('keeps the picker after a failed year fetch and recovers on retry', async () 
   expect(await screen.findByRole('button', { name: /retry/i })).toBeTruthy()
   expect(picker()).not.toBeNull()
   expect(isPressed('2024')).toBe('true')
-  expect(pickerButtons().map(b => b.textContent)).toEqual(['Last 12 months', '2026', '2024', '2022'])
+  expect(pickerButtons().map(b => b.textContent)).toEqual(['2026', '2024', '2022'])
   fireEvent.click(screen.getByRole('button', { name: /retry/i }))
   expect(await screen.findByText('Daily chart')).toBeTruthy()
   expect(lastHeat()).toMatchObject({ from: '2024-01-01', to: '2024-12-31' })

@@ -1,7 +1,8 @@
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react'
 import { ChartPanel } from '../features/dashboard/ChartPanel'
+import { DashboardHeatmap } from '../features/dashboard/DashboardHeatmap'
 import { Controls } from '../features/dashboard/Controls'
-import { browserTimezone, presetRange, readFilters, readPeriod, rollingYearRange, utcFallback, validateFilters, writeFilters, type Filters, type Period } from '../features/dashboard/filters'
+import { browserTimezone, presetRange, readFilters, readPeriod, utcFallback, validateFilters, writeFilters, type Filters, type Period } from '../features/dashboard/filters'
 import { CountryArtistsPanel } from '../features/origin-map/CountryArtistsPanel'
 import { CountryRankingPanel } from '../features/origin-map/CountryRankingPanel'
 import { FloatingNav } from '../components/ui/FloatingNav'
@@ -101,10 +102,8 @@ function Dashboard() {
   const counted = (value: Filters): Filters => metric === 'minutes' ? { ...value, metric } : value
   const shared = { filters, onTimezoneRejected: fallbackTimezone }
   const sharedCounted = { filters: counted(filters), onTimezoneRejected: fallbackTimezone }
-  // Own filters object: rolling 365 days ending today in the visitor tz; the period never reaches it.
-  const heatmap = { filters: counted(rollingYearRange(filters.tz)), onTimezoneRejected: fallbackTimezone }
   return <SnapshotProvider bypass={!!error}><main className="app">
-    <ChartPanel path="/api/heatmap" label="Daily listening" variant="heatmap" {...heatmap} />
+    <DashboardHeatmap tz={filters.tz} metric={metric === 'minutes' ? metric : undefined} onTimezoneRejected={fallbackTimezone} />
     <Controls filters={filters} period={period} onChange={apply}><MetricToggle /></Controls>
     {error ? <p className="error" role="alert">{error} Adjust the period above.</p> : <>
       <SummaryStats filters={filters} onTimezoneRejected={fallbackTimezone} />
