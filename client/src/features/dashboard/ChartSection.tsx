@@ -25,17 +25,20 @@ export type ChartSectionProps = {
   /** Explicit filters: the heatmap passes its own rolling window instead of the shared period. */
   filters: Filters
   variant?: 'default' | 'heatmap'
+  /** Rendered inside the card after the body, whatever the load state (e.g. the heatmap period picker). */
+  footer?: ReactNode
   onTimezoneRejected: () => void
   children: (data: ChartData) => ReactNode
 }
 
 // Generic card: fetch, loading/error states, fixture tag. The visualization is a render prop.
-export function ChartSection({ path, label, filters, variant = 'default', onTimezoneRejected, children }: ChartSectionProps) {
+export function ChartSection({ path, label, filters, variant = 'default', footer, onTimezoneRejected, children }: ChartSectionProps) {
   const query = useChartQuery(path, filters)
   useEffect(() => { if (query.error instanceof ApiError && query.error.timezoneRejected && filters.tz !== 'UTC') onTimezoneRejected() }, [query.error, filters.tz, onTimezoneRejected])
   return <Panel title={label} variant={variant === 'heatmap' ? 'heatmap' : path.includes('/rankings/') ? 'ranking' : 'default'} busy={query.isPending}>
     {query.isPending && <ChartSkeleton path={path} label={label} from={filters.from} to={filters.to} />}
     {query.isError && <div className="error" role="alert"><p>{query.error.message}</p>{query.error instanceof ApiError && query.error.body.details.length > 0 && <ul>{query.error.body.details.map(detail => <li key={detail}>{detail}</li>)}</ul>}<button type="button" onClick={() => { void query.refetch() }}>Retry this view</button></div>}
     {query.data && children(query.data)}
+    {footer}
   </Panel>
 }

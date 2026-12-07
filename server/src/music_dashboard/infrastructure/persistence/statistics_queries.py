@@ -733,6 +733,39 @@ class SQLStatisticsQueries:
         """Relation holding all listens (evolution extent)."""
         return "listens"
 
+    def _years_scope(self, c: Connection) -> Any:
+        """Read-version part of the heatmap years cache key (legacy: generation only)."""
+        return "legacy"
+
+    def _heatmap_years(self, c: Connection, params: dict[str, Any], generation: int) -> list[int]:
+        """Distinct local years with a listen, newest first, from the UNFILTERED listen source.
+
+        Independent of range/metric, so cached per (tz, read version). One index probe per
+        existing year (skip scan on listened_at), not a scan of the history.
+        """
+        key = ("heatmap-years", params["tz"], self._years_scope(c), generation)
+        cached = self.cache.get(key)
+        if cached is not None:
+            return list(cached["years"])
+        years = list(
+            c.execute(
+                text(
+                    "WITH RECURSIVE h AS NOT MATERIALIZED (SELECT listened_at FROM "
+                    + self._history(c)
+                    + "), yrs(t) AS (SELECT (SELECT min(listened_at) FROM h) UNION ALL "
+                    "SELECT (SELECT min(listened_at) FROM h WHERE listened_at >= "
+                    "make_date(extract(year FROM yrs.t AT TIME ZONE :tz)::int + 1, 1, 1)"
+                    "::timestamp AT TIME ZONE :tz) FROM yrs WHERE yrs.t IS NOT NULL "
+                    "AND extract(year FROM yrs.t AT TIME ZONE :tz) < 9999) "
+                    "SELECT extract(year FROM t AT TIME ZONE :tz)::int AS y FROM yrs "
+                    "WHERE t IS NOT NULL ORDER BY y DESC"
+                ),
+                {"tz": params["tz"]},
+            ).scalars()
+        )
+        self.cache.put(key, {"years": years})
+        return years
+
     def _ranking_extra(self, c: Connection, kind: str, dimension: str) -> tuple[str | None, str]:
         """(value source override, extra CTEs) for rankings; shared by the snapshot reader."""
         if kind == "rankings" and dimension == "genres":
@@ -863,6 +896,7 @@ class SQLStatisticsQueries:
                 # Sparse daily cells keep all-time valid; missing dates mean zero.
                 result.update(
                     week_starts_on="monday",
+                    years=self._heatmap_years(c, params, snap["generation"]),
                     cells=[
                         dict(r)
                         for r in c.execute(

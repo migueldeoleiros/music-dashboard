@@ -6,7 +6,11 @@ from fastapi.testclient import TestClient
 from pydantic import ValidationError
 
 from music_dashboard.app import app
-from music_dashboard.presentation.api.schemas.statistics import Coverage, DimensionCoverage
+from music_dashboard.presentation.api.schemas.statistics import (
+    Coverage,
+    DimensionCoverage,
+    HeatmapResponse,
+)
 
 client = TestClient(app)
 PARAMS = {"from": "2024-03-10", "to": "2024-03-10", "tz": "America/New_York"}
@@ -203,3 +207,18 @@ def test_populated_contract_fixtures() -> None:
         assert data["coverage"]["countries"]["included_listens"] == 2
         if field in ("series", "slices"):
             assert any(item["is_other"] for item in data[field])
+
+
+def test_heatmap_years_in_both_fixture_paths_and_optional_in_schema() -> None:
+    populated = client.get(
+        "/api/heatmap",
+        params={"from": "2026-01-05", "to": "2026-01-05", "tz": "UTC", "limit": 1},
+    ).json()
+    assert populated["years"] == [2026] and populated["cells"]
+    generic = client.get(
+        "/api/heatmap",
+        params={"from": "2025-01-05", "to": "2025-01-06", "tz": "UTC", "limit": 1},
+    ).json()
+    assert generic["years"] == [] and generic["cells"] == []  # authoritative: no history
+    field = HeatmapResponse.model_fields["years"]  # older payloads without it still validate
+    assert not field.is_required() and field.default is None

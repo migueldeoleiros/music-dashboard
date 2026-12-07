@@ -36,7 +36,7 @@ vi.mock('../src/components/charts/echarts', () => ({
   },
 }))
 
-import { buildRollingGrid, emptyRuns, gapBucketAt, labelledPieIndexes, normalizeShares, resampleMonotone, shareSteps, smoothShares, pieGeometry, pieNarrowHeight, seriesAtValue, worldWidth } from '../src/components/charts/builders'
+import { buildRollingGrid, emptyRuns, gapBucketAt, labelledPieIndexes, normalizeShares, resampleMonotone, shareSteps, smoothShares, pieGeometry, pieNarrowHeight, seriesAtValue, worldWidth, MAP_PEAK_COLOR } from '../src/components/charts/builders'
 import { CountryChart, EvolutionChart, HeatmapChart, PieChart, stableColor } from '../src/components/charts'
 import { esc, mixColors, parseColor, readTheme, seriesColor } from '../src/components/charts/theme'
 
@@ -547,7 +547,7 @@ describe('HeatmapChart', () => {
     ],
   } as const
 
-  it('renders rounded accent-scale cells, empty color for zero days, no year picker', () => {
+  it('renders rounded accent-scale cells, empty color for zero days, no picker inside the chart', () => {
     render(<HeatmapChart data={data as never} />)
     const t = readTheme()
     const o = lastOption()
@@ -563,6 +563,10 @@ describe('HeatmapChart', () => {
     expect(day('2026-02-03').itemStyle.color).not.toBe(t.surface2)
     expect(day('2026-03-01').itemStyle.color).toBe(t.surface2)
     expect(screen.queryByRole('combobox')).toBeNull()
+    expect(screen.queryByRole('button')).toBeNull() // the period picker lives outside the chart
+    expect(o.yAxis.data).toEqual(['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'])
+    const label = o.yAxis.axisLabel.formatter as (v: string) => string
+    expect(['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'].map(label)).toEqual(['Mon', '', 'Wed', '', 'Fri', '', 'Sun'])
     expect(screen.getByText('2026-02-02')).toBeTruthy()
     const tip = o.tooltip.formatter({ value: day('2026-02-02').value }) as string
     expect(tip).toContain('Mon 2026-02-02')
@@ -600,18 +604,17 @@ describe('CountryChart colors and selection', () => {
       { code: 'DE', listens: 1, share: 0.1 },
     ],
   }
-  it('no-data is muted, data uses accent gradient (brighter with more listens)', () => {
+  it('no-data is muted, data ramps to accent, and the top country uses the lime peak color', () => {
     render(<CountryChart data={data as never} />)
     const t = readTheme()
     const o = lastOption()
     expect(o.geo.itemStyle.areaColor).toBe(t.surface2)
     expect(o.visualMap).toBeUndefined()
     const [fr, de] = o.series[0].data
-    expect(fr.itemStyle.areaColor).toBe(mixColors(t.surface2, t.accent, 1))
+    expect(fr.itemStyle.areaColor).toBe(mixColors(t.accent, MAP_PEAK_COLOR, 1))
+    expect(MAP_PEAK_COLOR).not.toBe(t.accent)
     expect(de.itemStyle.areaColor).not.toBe(t.surface2)
-    const lum = (c: string) => parseColor(c)!.slice(0, 3).reduce((a, b) => a + b, 0)
-    expect(lum(fr.itemStyle.areaColor)).toBeGreaterThan(lum(de.itemStyle.areaColor))
-    expect(lum(de.itemStyle.areaColor)).toBeGreaterThan(lum(o.geo.itemStyle.areaColor))
+    expect(de.itemStyle.areaColor).not.toBe(fr.itemStyle.areaColor)
   })
   it('paints fills on the shared geo regions (the map series alone never paints them)', () => {
     render(<CountryChart data={data as never} selectedCountry="DE" />)
@@ -619,7 +622,7 @@ describe('CountryChart colors and selection', () => {
     const regions = lastOption().geo.regions as { name: string; itemStyle: { areaColor: string; borderColor: string } }[]
     expect(regions.map(r => r.name)).toEqual(['FR', 'DE'])
     for (const r of regions) expect(r.itemStyle.areaColor).not.toBe(t.surface2)
-    expect(regions[0].itemStyle.areaColor).toBe(mixColors(t.surface2, t.accent, 1))
+    expect(regions[0].itemStyle.areaColor).toBe(mixColors(t.accent, MAP_PEAK_COLOR, 1))
     expect(regions[1].itemStyle.borderColor).toBe(t.accent)
   })
   it('fits the world to the canvas: width-limited on phones, height-limited on wide cards, never over 97% of width', () => {
@@ -815,3 +818,19 @@ describe('genre links in charts', () => {
     expect(screen.queryAllByRole('link')).toHaveLength(0)
   })
 })
+
+describe('HeatmapChart empty results', () => {
+  const neutral = (range: { from: string; to: string }, days: number) => {
+    render(<HeatmapChart data={{ ...base, range: { ...range, tz: 'UTC' }, week_starts_on: 'monday', cells: [] } as never} />)
+    const t = readTheme()
+    const pts = lastOption().series[0].data as { value: [number, number, number, string]; itemStyle: { color: string } }[]
+    expect(pts).toHaveLength(days)
+    expect(pts.every((p) => p.value[2] === 0 && p.itemStyle.color === t.surface2)).toBe(true)
+    expect(pts[0].value[3]).toBe(range.from)
+    expect(pts.at(-1)!.value[3]).toBe(range.to)
+    expect(lastOption().yAxis.data).toHaveLength(7)
+  }
+  it('draws an all-neutral 365-day rolling grid', () => neutral({ from: '2025-11-23', to: '2026-11-22' }, 365))
+  it('draws an all-neutral 366-day leap-year grid, Jan 1 to Dec 31', () => neutral({ from: '2024-01-01', to: '2024-12-31' }, 366))
+})
+

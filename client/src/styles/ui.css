@@ -34,6 +34,7 @@ body:has(.floating-nav) .app { padding-top: calc(max(.75rem, env(safe-area-inset
 .song-ytm { flex: none; display: inline-flex; align-items: center; justify-content: center; width: var(--tap-size); height: var(--tap-size); color: var(--text-muted); }
 @media (hover: hover) { a.song-ytm:hover { color: var(--accent); border-color: transparent; } }
 .song-title { color: var(--text); overflow-wrap: anywhere; }
+.song-type { display: block; color: var(--text-muted); font-size: .72rem; }
 .song-artist, .song-album { color: var(--text-muted); overflow-wrap: anywhere; }
 @media (max-width: 720px) {
   .song-row .song-cols { grid-template-columns: minmax(0, 1fr); font-size: .85rem; }
