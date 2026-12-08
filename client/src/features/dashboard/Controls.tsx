@@ -1,4 +1,4 @@
-import { useEffect, useId, useRef, useState, type ReactNode } from 'react'
+import { useEffect, useId, useRef, useState } from 'react'
 import { ALL_TIME_FROM, presetRange, todayInZone, validateFilters, type Filters, type Period, type Preset } from './filters'
 
 const presets: { key: Preset; label: string }[] = [
@@ -6,9 +6,9 @@ const presets: { key: Preset; label: string }[] = [
   { key: 'week', label: 'This week' }, { key: 'month', label: 'This month' }, { key: 'year', label: 'This year' }, { key: 'all', label: 'All time' },
 ]
 
-type Props = { filters: Filters; period: Period; onChange: (filters: Filters, period: Period) => void; children?: ReactNode }
+type Props = { filters: Filters; period: Period; onChange: (filters: Filters, period: Period) => void }
 
-export function Controls({ filters, period, onChange, children }: Props) {
+export function Controls({ filters, period, onChange }: Props) {
   const dialog = useRef<HTMLDialogElement>(null)
   const opener = useRef<HTMLButtonElement>(null)
   const fromInput = useRef<HTMLInputElement>(null)
@@ -36,7 +36,6 @@ export function Controls({ filters, period, onChange, children }: Props) {
           dialog.current?.showModal()
         }}>Custom</button>
       </div>
-      <div className="controls-meta">{children}</div>
     </div>
     <dialog ref={dialog} id={id} className="custom-dialog" aria-labelledby={`${id}-title`} aria-describedby={`${id}-help`} onClose={() => opener.current?.focus()}>
       <form className="custom-range" noValidate onSubmit={event => {

@@ -66,8 +66,6 @@ it('artist page: not-found state and new layout', async () => {
   expect(screen.getByRole('heading', { name: 'Recent songs' })).toBeTruthy()
   expect(screen.queryByLabelText('Year')).toBeNull()
   expect(screen.queryByText(/all-time/)).toBeNull()
-  expect(screen.getByRole('link', { name: 'Home' })).toBeTruthy()
-  expect(screen.getByRole('link', { name: 'Listening history' })).toBeTruthy()
 })
 
 it('paged feed: Load more after a URL change never replays the old cursor', async () => {

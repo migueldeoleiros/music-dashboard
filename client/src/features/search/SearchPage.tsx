@@ -2,7 +2,6 @@ import { useCallback, useEffect, useState } from 'react'
 import { searchLibrary, SearchRequestError, type SearchItem } from '../../api/search'
 import { artistHref, genreHref, isGenreKey } from '../../app/navigation'
 import { Panel } from '../../components/ui/Panel'
-import { FloatingNav } from '../../components/ui/FloatingNav'
 import { SongRow } from '../../components/ui/SongRow'
 import { SearchField } from '../../components/ui/SearchField'
 import { useDebounced, useLoad } from '../merge/useLoad'
@@ -65,7 +64,6 @@ export function SearchPage() {
     body = <div role="alert" className="error"><p>{unavailable ? 'Search is not available right now.' : 'Search failed. Try again.'}</p><button type="button" onClick={() => setNonce(n => n + 1)}>Retry</button></div>
   } else body = <Results items={state.data.items} />
   return <main className="app history-page search-page">
-    <FloatingNav items={['home']} />
     <header><h1>Search</h1></header>
     <SearchField label="Search library" value={text} onValueChange={setText} onKeyDown={event => { if (event.key === 'Enter') syncUrl(text) }} autoFocus />
     {body}

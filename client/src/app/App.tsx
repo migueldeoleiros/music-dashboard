@@ -10,7 +10,6 @@ import { useNotify } from '../components/ui/Notice'
 import { SyncStatus } from '../components/ui/SyncStatus'
 import { SnapshotFreshness, SnapshotProvider } from '../features/dashboard/snapshot'
 import { SummaryStats } from '../features/dashboard/SummaryStats'
-import { MetricToggle } from '../features/dashboard/MetricToggle'
 import { useMetric } from './metric'
 import { ArtistPage } from '../features/artist-history/ArtistPage'
 import { GenrePage } from '../features/genre-history/GenrePage'
@@ -26,7 +25,7 @@ const readState = (tz: string = browserTimezone()): State => {
 }
 
 function NotFound({ children }: { children: ReactNode }) {
-  return <main className="app"><FloatingNav items={['home', 'search']} />{children}<a href="/">Dashboard</a></main>
+  return <main className="app">{children}<a href="/">Dashboard</a></main>
 }
 
 function safeDecode(value: string): string | null {
@@ -38,6 +37,10 @@ function safeDecode(value: string): string | null {
 }
 
 export function App() {
+  return <><FloatingNav /><Routes /></>
+}
+
+function Routes() {
   const [pathname, setPathname] = useState(window.location.pathname)
   useEffect(() => {
     const update = () => setPathname(window.location.pathname)
@@ -59,7 +62,7 @@ export function App() {
     return <GenrePage genreKey={key} />
   }
   if (pathname !== '/') return <NotFound><h1>Page not found</h1></NotFound>
-  return <><Dashboard /><FloatingNav items={['history', 'search']} /></>
+  return <Dashboard />
 }
 
 function Dashboard() {
@@ -104,7 +107,7 @@ function Dashboard() {
   const sharedCounted = { filters: counted(filters), onTimezoneRejected: fallbackTimezone }
   return <SnapshotProvider bypass={!!error}><main className="app">
     <DashboardHeatmap tz={filters.tz} metric={metric === 'minutes' ? metric : undefined} onTimezoneRejected={fallbackTimezone} />
-    <Controls filters={filters} period={period} onChange={apply}><MetricToggle /></Controls>
+    <Controls filters={filters} period={period} onChange={apply} />
     {error ? <p className="error" role="alert">{error} Adjust the period above.</p> : <>
       <SummaryStats filters={filters} onTimezoneRejected={fallbackTimezone} />
       <section id="rankings" className="dash-section" aria-label="Rankings"><div className="grid-4">{(['tracks', 'artists', 'albums', 'genres'] as const).map(dimension => <ChartPanel key={dimension} path={`/api/rankings/${dimension}`} label={`Top ${dimension}`} {...sharedCounted} />)}</div></section>

@@ -1,7 +1,7 @@
 export { EntityImage, type EntityImageProps } from './EntityImage'
 export { Icon, type IconName } from './Icon'
 export { IconButton, type IconButtonProps } from './IconButton'
-export { FloatingNav, type NavTarget } from './FloatingNav'
+export { FloatingNav } from './FloatingNav'
 export { CompactRow, type CompactRowProps } from './CompactRow'
 export { SongRow, CreditNames } from './SongRow'
 export { EntityRow, type EntityRowProps } from './EntityRow'

@@ -33,7 +33,7 @@ function showApp() { return render(<AppProviders client={queryClient}><App /></A
 
 const search = () => new URLSearchParams(window.location.search)
 const calls = () => vi.mocked(fetch).mock.calls.map(([url]) => new URL(String(url), 'http://localhost')).filter(url => url.pathname !== '/api/artist-credits')
-const pressed = () => screen.getAllByRole('button', { pressed: true }).filter(button => !button.closest('.metric-toggle')).map(button => button.textContent)
+const pressed = () => screen.getAllByRole('button', { pressed: true }).filter(button => !button.closest('.floating-nav')).map(button => button.textContent)
 
 it('opens straight into content: heatmap first, concise card titles only, no hero, taglines or read-only text', async () => {
   showApp()
@@ -312,12 +312,12 @@ it('switches rankings, map and heatmap to minutes without touching pies or evolu
   window.history.replaceState(null, '', '?')
   showApp(); await screen.findByText('Daily chart'); await waitFor(() => expect(calls()).toHaveLength(11))
   expect(calls().some(url => url.searchParams.has('metric'))).toBe(false)
-  fireEvent.click(screen.getByRole('button', { name: 'Minutes' }))
+  fireEvent.click(screen.getByRole('button', { name: /Switch to minutes/ }))
   await waitFor(() => expect(calls().some(url => url.pathname === '/api/rankings/artists' && url.searchParams.get('metric') === 'minutes')).toBe(true))
   const withMetric = new Set(calls().filter(url => url.searchParams.get('metric') === 'minutes').map(url => url.pathname))
   expect(withMetric).toEqual(new Set(['/api/heatmap', '/api/rankings/artists', '/api/rankings/albums', '/api/rankings/tracks', '/api/rankings/genres', '/api/countries']))
   expect(pressed()).toEqual(['7 days'])
-  fireEvent.click(screen.getByRole('button', { name: 'Listens' }))
+  fireEvent.click(screen.getByRole('button', { name: /Switch to listens/ }))
   window.localStorage.removeItem('music-metric')
 })
 

@@ -1,7 +1,6 @@
 import type { HistoryItem } from '../../api/history'
 import { Panel } from '../../components/ui/Panel'
 import { browserTimezone } from '../dashboard/filters'
-import { FloatingNav } from '../../components/ui'
 import { EntityList } from '../../components/ui/EntityList'
 import { SongRow } from '../../components/ui/SongRow'
 import { FeedError, FeedSkeleton, LoadMore, useRestartNotice } from './FeedParts'
@@ -24,7 +23,6 @@ export function HistoryPage() {
   useRestartNotice(feed.restarted, 'Listening data changed or the page expired. History reloaded.')
   const groups = adjacentGroups(feed.pages.flatMap(page => page.items))
   return <main className="app history-page">
-    <FloatingNav items={['home', 'search']} />
     <header><h1>Listening history</h1></header>
     {groups.map((group, index) => <Panel key={index} title={group.label}><EntityList label={group.label} itemList>{group.items.map((song, index) => <SongRow key={index} song={song} />)}</EntityList></Panel>)}
     {feed.loading && !groups.length && <Panel title="Loading history" busy><FeedSkeleton /></Panel>}

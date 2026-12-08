@@ -1,5 +1,5 @@
 import { QueryClient } from '@tanstack/react-query'
-import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { App } from '../src/app/App'
 import { genreHref, isGenreKey } from '../src/app/navigation'
@@ -49,7 +49,6 @@ it.each([[400, 'Invalid genre link'], [404, 'Genre not found'], [503, 'Genre dat
   stub({ summary: () => json({}, status) })
   wrap(<GenrePage genreKey={GENRE_KEY} />)
   expect(await screen.findByRole('heading', { name: heading })).toBeTruthy()
-  expect(screen.getByRole('link', { name: 'Home' })).toBeTruthy()
   expect(screen.queryByRole('heading', { name: 'Top songs' })).toBeNull()
   expect(Boolean(screen.queryByRole('button', { name: 'Retry' }))).toBe(status >= 500)
 })
@@ -70,7 +69,6 @@ it('shows loading, then layout; known genre without plays still renders empty fe
   expect(await screen.findByText('No plays in this genre yet.')).toBeTruthy()
   for (const title of ['Daily listening', 'Top artists', 'Top songs']) expect(screen.getByRole('heading', { name: title })).toBeTruthy()
   await waitFor(() => expect(screen.getAllByText(/No listening data available/).length).toBeGreaterThanOrEqual(2))
-  expect(screen.getByRole('link', { name: 'Listening history' })).toBeTruthy()
 })
 
 it('artists: matching first, tagged-only labelled after with no count or rank', async () => {
@@ -123,7 +121,7 @@ it('metric toggle refetches summary, feeds and heatmap with metric=minutes', asy
   stub({ summary: () => json(summary({ total_listens: 125 })) })
   wrap(<GenrePage genreKey={GENRE_KEY} />)
   expect(await screen.findByText('listens')).toBeTruthy()
-  fireEvent.click(screen.getByRole('button', { name: 'Minutes' }))
+  act(() => setMetric('minutes'))
   await waitFor(() => expect(screen.getByText('2h 05m')).toBeTruthy())
   for (const part of ['', '/rankings/artists', '/rankings/tracks', '/heatmap']) {
     expect(urls.some(url => url.pathname === `/api/genres/${GENRE_KEY}${part}` && url.searchParams.get('metric') === 'minutes')).toBe(true)
@@ -194,7 +192,7 @@ it('metric change discards the old cursor: Load more continues the new metric wi
   } })
   wrap(<GenrePage genreKey={GENRE_KEY} />)
   await screen.findByText('First listens')
-  fireEvent.click(screen.getByRole('button', { name: 'Minutes' }))
+  act(() => setMetric('minutes'))
   fireEvent.click(await screen.findByRole('button', { name: 'Load more' }))
   expect(await screen.findByText('Second minutes')).toBeTruthy()
   expect(screen.getByText('First minutes')).toBeTruthy()

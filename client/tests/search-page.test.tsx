@@ -25,13 +25,13 @@ const open = () => {
 }
 const type = (value: string) => fireEvent.change(screen.getByRole('searchbox', { name: 'Search library' }), { target: { value } })
 
-it('direct entry shows heading, Home only, and no fetch', () => {
+it('direct entry shows heading, every nav link, and no fetch', () => {
   stubSearch(() => json({ items: [] }))
   open()
   expect(screen.getByRole('heading', { name: 'Search', level: 1 })).toBeTruthy()
   expect(screen.queryByText(/Search songs/)).toBeNull()
   const nav = within(screen.getByRole('navigation', { name: 'Page navigation' }))
-  expect(nav.getAllByRole('link').map(l => l.getAttribute('href'))).toEqual(['/'])
+  expect(nav.getAllByRole('link').map(l => l.getAttribute('href'))).toEqual(['/', '/history', '/search'])
   expect(calls).toHaveLength(0)
 })
 
@@ -147,18 +147,11 @@ it('shows a distinct unavailable message and retries', async () => {
   expect(await screen.findByText('No matches.', {}, wait)).toBeTruthy()
 })
 
-it('floating nav has Search on other pages, with Home kept, and none on /search', async () => {
+it('floating nav shows the same links on every page', async () => {
   vi.stubGlobal('fetch', vi.fn(async () => json({}, 404)))
   const hrefs = () => screen.getAllByRole('navigation', { name: 'Page navigation' }).flatMap(n => within(n).getAllByRole('link').map(l => l.getAttribute('href')))
-  const cases: [string, string[]][] = [
-    ['/', ['/history', '/search']],
-    ['/history', ['/', '/search']],
-    ['/artists/name:x', ['/', '/history', '/search']],
-    [`/genres/${GENRE_KEY}`, ['/', '/history', '/search']],
-    ['/artists/%E0%A4%A', ['/', '/search']],
-    ['/genres/%E0%A4%A', ['/', '/search']],
-    ['/nope', ['/', '/search']],
-  ]
+  const cases: [string, string[]][] = ['/', '/history', '/search', '/artists/name:x', `/genres/${GENRE_KEY}`, '/artists/%E0%A4%A', '/genres/%E0%A4%A', '/nope']
+    .map(path => [path, ['/', '/history', '/search']])
   for (const [path, expected] of cases) {
     window.history.replaceState(null, '', path)
     render(<AppProviders client={new QueryClient()}><App /></AppProviders>)

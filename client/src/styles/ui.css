@@ -14,6 +14,13 @@
    breakpoint = .app max-width 1500px (shell.css) + 2*(54 + 12) = 1632px. Keep in sync with those values. */
 @media (max-width: 1632px) { .floating-nav { flex-direction: row; } }
 
+/* Metric switch: a filled disc (button color, so hover turns it accent) with the icon inverted inside, to set it apart from the navigation links. Both icons are stacked; the inactive one is rotated out and faded, the active one spins in. */
+.metric-button-disc { position: relative; width: 28px; height: 28px; border-radius: 50%; background: currentColor; }
+.metric-button-icon { color: var(--bg); position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; transition: transform .3s ease, opacity .3s ease; }
+.metric-button-icon[data-active='true'] { opacity: 1; transform: rotate(0); }
+.metric-button-icon[data-active='false'] { opacity: 0; transform: rotate(-180deg); }
+@media (prefers-reduced-motion: reduce) { .metric-button-icon { transition: none; } }
+
 /* Constant top padding = safe-area + ONE bubble height (tap-size + 2*.25rem padding + 2px border) + gap, whatever the icon count. A 2-icon vertical stack may overlap content (accepted). */
 body:has(.floating-nav) .app { padding-top: calc(max(.75rem, env(safe-area-inset-top)) + var(--tap-size) + .5rem + 2px + .75rem); }
 

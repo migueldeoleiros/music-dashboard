@@ -2,10 +2,9 @@ import { useEffect, useRef } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import type { components } from '../../api/schema'
 import { fetchHistoryJson, genreApi, HistoryApiError, type ArtistRankedItem, type GenreArtistItem, type GenreSummary } from '../../api/history'
-import { FloatingNav, Panel } from '../../components/ui'
+import { Panel } from '../../components/ui'
 import { useDataEpoch } from '../../app/dataEpoch'
 import { formatMetric, metricParams, useMetric } from '../../app/metric'
-import { MetricToggle } from '../dashboard/MetricToggle'
 import { RankingList } from '../dashboard/RankingList'
 import { RankingSkeleton } from '../dashboard/ChartSkeleton'
 import { FeedError, LoadMore, useRestartNotice } from '../artist-history/FeedParts'
@@ -58,14 +57,12 @@ export function GenrePage({ genreKey }: { genreKey: string }) {
   }, [epoch, refetch])
   const genre = query.data
   return <main className="app artist-page genre-page">
-    <FloatingNav items={['home', 'history', 'search']} />
     {query.isPending && <p role="status">Loading genre…</p>}
     {query.error && <Failure error={query.error} retry={() => void refetch()} />}
     {genre && <>
       <header className="artist-profile"><div><h1>{genre.label}</h1>
         <p className="artist-total">{formatMetric(genre.total_listens, metric)}{metric === 'listens' && <> <span>listens</span></>}</p>
         {genre.total_listens === 0 && <p className="entity-secondary">No plays in this genre yet.</p>}
-        <MetricToggle />
       </div></header>
       <RollingHeatmap key={`heatmap-${genreKey}`} queryKey={['genre-heatmap', genreKey]} api={genreApi(genreKey)} />
       <div className="grid-2">

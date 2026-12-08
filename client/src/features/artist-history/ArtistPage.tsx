@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import type { components } from '../../api/schema'
 import { artistApi, fetchHistoryJson, HistoryApiError, type ArtistRankingPage, type ArtistSummary } from '../../api/history'
-import { ActionMenu, EntityImage, FloatingNav, Panel } from '../../components/ui'
+import { ActionMenu, EntityImage, Panel } from '../../components/ui'
 import { ytMusicSearchUrl } from '../../components/ui/ytMusic'
 import { bumpDataEpoch, useDataEpoch } from '../../app/dataEpoch'
 import { artistHref, replaceRoute } from '../../app/navigation'
@@ -75,7 +75,6 @@ export function ArtistPage({ artistKey }: { artistKey: string }) {
     if (onSource) replaceRoute(artistHref(result.canonical_key))
   }
   return <main className="app artist-page">
-    <FloatingNav items={['home', 'history', 'search']} />
     {query.isPending && <p role="status">Loading artist…</p>}
     {missing ? <section><h1>Artist not found</h1><p>This artist link is no longer available. Return to the dashboard to find an artist.</p></section> : <FeedError error={query.error} retry={() => void query.refetch()} />}
     {artist && <>
