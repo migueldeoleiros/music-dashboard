@@ -547,7 +547,7 @@ describe('HeatmapChart', () => {
     ],
   } as const
 
-  it('renders rounded accent-scale cells, empty color for zero days, no picker inside the chart', () => {
+  it('renders rounded map-ramp cells, empty color for zero days, no picker inside the chart', () => {
     render(<HeatmapChart data={data as never} />)
     const t = readTheme()
     const o = lastOption()
@@ -559,7 +559,7 @@ describe('HeatmapChart', () => {
     expect(pts).toHaveLength(365)
     const day = (iso: string) => pts.find((p) => p.value[3] === iso)!
     expect(day('2026-02-02').value[1]).toBe(0) // Monday
-    expect(day('2026-02-02').itemStyle.color).toBe(mixColors(t.surface2, t.accent, 1))
+    expect(day('2026-02-02').itemStyle.color).toBe(mixColors(t.accent, MAP_PEAK_COLOR, 1)) // peak day: same lime as the map's top countries
     expect(day('2026-02-03').itemStyle.color).not.toBe(t.surface2)
     expect(day('2026-03-01').itemStyle.color).toBe(t.surface2)
     expect(screen.queryByRole('combobox')).toBeNull()

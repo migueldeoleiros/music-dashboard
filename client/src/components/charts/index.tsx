@@ -10,6 +10,7 @@ import {
   buildRollingGrid,
   countryName,
   HEAT_LEVELS,
+  rampCss,
   MAP_NAME,
   markers,
   nf,
@@ -231,7 +232,7 @@ export function HeatmapChart({ data, controls }: { data: HeatmapView; controls?:
           <div className="heat-legend" aria-hidden="true">
             <span>Less</span>
             {HEAT_LEVELS.map((share, i) => (
-              <i key={i} style={{ background: `color-mix(in srgb, var(--accent) ${share * 100}%, var(--surface-2))` }} />
+              <i key={i} style={{ background: i === 0 ? 'var(--surface-2)' : rampCss(share) }} />
             ))}
             <span>More</span>
           </div>

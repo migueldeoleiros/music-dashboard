@@ -482,7 +482,7 @@ export function buildRollingGrid(cells: { day: string; listens: number }[], from
   return { points, monthLabels, cols }
 }
 
-/** Share of the accent mixed into the empty color, per intensity level 0..4. */
+/** Position on the shared map/heatmap color ramp (0 = empty, 1 = peak) per intensity level 0..4. */
 export const HEAT_LEVELS = [0, 0.3, 0.5, 0.75, 1]
 
 export function heatLevel(listens: number, max: number): number {
@@ -490,10 +490,6 @@ export function heatLevel(listens: number, max: number): number {
   return Math.min(4, Math.max(1, Math.ceil((listens / max) * 4)))
 }
 
-export function heatColor(t: ChartTheme, listens: number, max: number): string {
-  const level = heatLevel(listens, max)
-  return level === 0 ? t.surface2 : mixColors(t.surface2, t.accent, HEAT_LEVELS[level])
-}
 
 export function heatTooltip(t: ChartTheme, v: HeatPoint): string {
   const wd = WEEKDAYS[v[1]] ?? ''
@@ -577,14 +573,30 @@ export const MAP_PEAK_COLOR = '#a3e635'
 /** Share of the log scale spent on the dim-to-accent ramp; the rest blends toward the peak color. */
 const MAP_ACCENT_STOP = 0.5
 
+/** Shared ramp (map and heatmap): pale to accent over the first half, then accent to lime. `ratio` is 0..1. */
+export function rampColor(t: ChartTheme, ratio: number): string {
+  if (ratio <= MAP_ACCENT_STOP) return mixColors(t.surface2, t.accent, 0.12 + 0.88 * (ratio / MAP_ACCENT_STOP))
+  return mixColors(t.accent, MAP_PEAK_COLOR, (ratio - MAP_ACCENT_STOP) / (1 - MAP_ACCENT_STOP))
+}
+
+/** CSS twin of rampColor for legend swatches (reads the live CSS variables). */
+export function rampCss(ratio: number): string {
+  if (ratio <= MAP_ACCENT_STOP) return `color-mix(in srgb, var(--accent) ${(12 + 88 * (ratio / MAP_ACCENT_STOP)).toFixed(1)}%, var(--surface-2))`
+  return `color-mix(in srgb, ${MAP_PEAK_COLOR} ${(((ratio - MAP_ACCENT_STOP) / (1 - MAP_ACCENT_STOP)) * 100).toFixed(1)}%, var(--accent))`
+}
+
 /**
- * Gradient for countries with listens, log-scaled so one dominant country doesn't flatten the rest:
- * pale to accent for most of the range, then accent to lime for the top countries.
+ * Gradient for countries with listens, log-scaled so one dominant country doesn't flatten the rest.
  */
 export function mapColor(t: ChartTheme, listens: number, max: number): string {
   const ratio = max > 0 ? Math.min(1, Math.log1p(Math.max(0, listens)) / Math.log1p(max)) : 1
-  if (ratio <= MAP_ACCENT_STOP) return mixColors(t.surface2, t.accent, 0.12 + 0.88 * (ratio / MAP_ACCENT_STOP))
-  return mixColors(t.accent, MAP_PEAK_COLOR, (ratio - MAP_ACCENT_STOP) / (1 - MAP_ACCENT_STOP))
+  return rampColor(t, ratio)
+}
+
+/** Heatmap cell color: empty days stay neutral, the rest use the same ramp as the map. */
+export function heatColor(t: ChartTheme, listens: number, max: number): string {
+  const level = heatLevel(listens, max)
+  return level === 0 ? t.surface2 : rampColor(t, HEAT_LEVELS[level])
 }
 
 /** Muted fill for countries without listens. */
