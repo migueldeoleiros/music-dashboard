@@ -19,6 +19,7 @@ def runtime(monkeypatch):
     from music_dashboard.infrastructure.persistence.repositories import listening_sync
 
     monkeypatch.setenv("MUSIC_FIXTURE_MODE", "false")
+    monkeypatch.delenv("MUSIC_RECONCILE_INTERVAL_SECONDS", raising=False)
     monkeypatch.setenv("LISTENBRAINZ_USERNAME", "synthetic-user")
     monkeypatch.setenv("LISTENBRAINZ_TOKEN", "synthetic-test-token")
     repo = MemoryRepository()
@@ -54,10 +55,29 @@ def test_stale_incremental_never_scheduled_by_sync_tick(runtime):
     reconcile.assert_not_called()
 
 
+@pytest.mark.parametrize("interval", [None, "0"])
+def test_periodic_export_is_disabled_without_opt_in(runtime, monkeypatch, interval):
+    repo, engine, incremental, reconcile = runtime
+    if interval is not None:
+        monkeypatch.setenv("MUSIC_RECONCILE_INTERVAL_SECONDS", interval)
+    repo.state["last_export_at"] -= timedelta(days=365)
+    assert job.run_sync("reconcile", scheduled=True) == {"status": "not-due"}
+    incremental.assert_not_called()
+    reconcile.assert_not_called()
+
+
+def test_explicit_reconcile_works_without_periodic_exports(runtime):
+    _, _, incremental, reconcile = runtime
+    assert job.run_sync("reconcile") == {"mode": "reconcile"}
+    reconcile.assert_called_once()
+    incremental.assert_not_called()
+
+
 @pytest.mark.parametrize("state", ["weekly", "bootstrap", "ambiguous"])
-def test_weekly_bootstrap_and_ambiguity_use_exports(runtime, state):
+def test_opt_in_weekly_bootstrap_and_ambiguity_use_exports(runtime, monkeypatch, state):
     repo, engine, incremental, reconcile = runtime
     if state == "weekly":
+        monkeypatch.setenv("MUSIC_RECONCILE_INTERVAL_SECONDS", "604800")
         repo.state["last_export_at"] -= timedelta(days=8)
     elif state == "bootstrap":
         repo.state["last_export_at"] = None
@@ -76,7 +96,8 @@ def test_explicit_cli_incremental_ignores_scheduler_backoff(runtime):
     reconcile.assert_not_called()
 
 
-def test_failed_weekly_reconcile_backoff_does_not_dispatch_anything(runtime):
+def test_failed_weekly_reconcile_backoff_does_not_dispatch_anything(runtime, monkeypatch):
+    monkeypatch.setenv("MUSIC_RECONCILE_INTERVAL_SECONDS", "604800")
     repo, engine, incremental, reconcile = runtime
     repo.state["last_export_at"] -= timedelta(days=8)
     repo.retry = {"reconcile": datetime.now(UTC) + timedelta(minutes=10)}

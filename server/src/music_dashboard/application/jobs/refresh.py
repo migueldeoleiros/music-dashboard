@@ -1,7 +1,7 @@
 """Worker tick for refresh: hourly auto-admission, then serve any durable request.
 
 Registered before `sync` (alphabetical), so a requested incremental runs ahead of the
-weekly reconcile within the same serial tick. Never starts an export.
+export reconciliation within the same serial tick. Never starts an export.
 
 Auto-admission calls the same DB function as `POST /api/refresh` (no HTTP); the 10 min
 cooldown in that function decides whether a request is actually admitted. The timer is

@@ -2,8 +2,8 @@
 
 One refresh mechanism. Both the public button and the hourly automatic refresh go through the same
 database admission function, `public.public_refresh_request()`, and the worker executes the admitted
-request (recent incremental sync only; never an export or rebuild). The weekly export reconcile stays a
-separate worker job.
+request (recent incremental sync only; never an export or rebuild). A separate worker job handles
+initial exports and recovery from ambiguous pagination. Periodic exports are opt-in.
 
 ## Admission
 
@@ -34,7 +34,7 @@ retries. Logs carry outcome status codes only.
 Each worker tick admits (if due) and then runs any pending request, serialized with the sync tick by the
 existing account advisory lock; persisted retry/rate-limit deadlines are honored. A request defers while the
 checkpoint requires reconciliation or no successful initial export exists, until its fixed expiry; the sync
-tick's weekly reconcile (promptly when `last_export_at` is NULL) clears that prerequisite. A crashed worker
+tick's reconcile clears that prerequisite even when periodic exports are disabled. A crashed worker
 releases its lock; another worker recovers the same request UUID and safely replays incremental work. A stale
 worker's completion cannot complete a newer request.
 

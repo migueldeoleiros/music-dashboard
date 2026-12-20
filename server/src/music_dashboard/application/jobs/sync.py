@@ -1,10 +1,12 @@
 """Worker registry entry and sync composition. Imports are side-effect free.
 
 Worker-only environment: LISTENBRAINZ_USERNAME/TOKEN, MUSIC_SYNC_OVERLAP_HOURS
-(default 72), MUSIC_RECONCILE_INTERVAL_SECONDS (604800), MUSIC_EXPORT_MAX_BYTES
+(default 72), MUSIC_RECONCILE_INTERVAL_SECONDS (0 disables periodic exports),
+MUSIC_EXPORT_MAX_BYTES
 (export download cap, default 64 MiB, allowed 1 MiB..512 MiB; the archive is held in
 memory, so peak usage is roughly this value plus parsing overhead).
-The sync tick only runs the weekly reconcile; incrementals come from refresh requests.
+The sync tick runs initial, recovery, and opt-in periodic exports.
+Incrementals come from refresh requests.
 Configuration is deliberately not added to API Settings.
 """
 
@@ -39,7 +41,7 @@ class WorkerSyncSettings:
     user: str
     token: str = field(repr=False)
     overlap_hours: float = 72
-    reconcile_seconds: int = 604800
+    reconcile_seconds: int = 0
     export_max_bytes: int = DEFAULT_EXPORT_MAX_BYTES
 
     @classmethod
@@ -54,14 +56,16 @@ class WorkerSyncSettings:
             )
         try:
             overlap = float(os.environ.get("MUSIC_SYNC_OVERLAP_HOURS", "72"))
-            reconcile = int(os.environ.get("MUSIC_RECONCILE_INTERVAL_SECONDS", "604800"))
+            reconcile = int(os.environ.get("MUSIC_RECONCILE_INTERVAL_SECONDS", "0"))
             export_cap = int(
                 os.environ.get("MUSIC_EXPORT_MAX_BYTES", str(DEFAULT_EXPORT_MAX_BYTES))
             )
         except ValueError:
             raise SyncConfigurationError("Sync overlap and schedule must be numeric") from None
-        if not 0 < overlap < float("inf") or reconcile <= 0:
-            raise SyncConfigurationError("Sync overlap and schedule intervals must be positive")
+        if not 0 < overlap < float("inf"):
+            raise SyncConfigurationError("Sync overlap must be positive and finite")
+        if reconcile < 0:
+            raise SyncConfigurationError("MUSIC_RECONCILE_INTERVAL_SECONDS must be nonnegative")
         if not MIN_EXPORT_MAX_BYTES <= export_cap <= MAX_EXPORT_MAX_BYTES:
             raise SyncConfigurationError("MUSIC_EXPORT_MAX_BYTES is outside the allowed range")
         return cls(fixture, user or "fixture-user", token, overlap, reconcile, export_cap)
@@ -119,7 +123,10 @@ def run_sync(
                 export_due = (
                     state.get("requires_reconcile")
                     or last_export is None
-                    or now - last_export >= timedelta(seconds=config.reconcile_seconds)
+                    or (
+                        config.reconcile_seconds > 0
+                        and now - last_export >= timedelta(seconds=config.reconcile_seconds)
+                    )
                 )
                 export_retry = repository.next_retry(config.user, "reconcile")
                 export_ready = export_retry is None or export_retry <= now
@@ -127,7 +134,7 @@ def run_sync(
                     kind = "reconcile"
                 elif state.get("requires_reconcile"):
                     # Only genuine API ambiguity blocks ingestion, not ordinary
-                    # weekly export errors or the large-deletion guard.
+                    # periodic export errors or the large-deletion guard.
                     return {"status": "backoff"}
                 else:
                     # Incrementals are admitted via public_refresh_request(), not here.

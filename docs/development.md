@@ -406,7 +406,7 @@ Add a CLI command module exporting configure(subparsers), an API module exportin
 or a job module exporting tick(); no shared registry edits. See ownership in architecture.md.
 The worker discovers job modules. With worker fixture mode true sync ticks are idle
 (`fixture-idle`) and enrichment does not run. With `MUSIC_WORKER_FIXTURE_MODE=false`, the worker loop (every 30s) runs
-the hourly refresh admission, the sync tick (export reconcile when due/weekly) and enrichment.
+the hourly refresh admission, the sync tick (initial and recovery exports, plus periodic exports if enabled) and enrichment.
 
 ## Git workflow
 
